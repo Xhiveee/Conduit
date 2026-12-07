@@ -6,6 +6,7 @@ export const ruShell: Record<string, string> = {
     'No hosts yet. Add one or import your ssh config.': 'Хостов пока нет. Добавьте хост или импортируйте конфигурацию SSH.',
     'No hosts match your search.': 'Ни один хост не соответствует запросу.',
     Hosts: 'Хосты',
+    Ungrouped: 'Без группы',
     Keys: 'Ключи',
     'No keys found in ~/.ssh': 'В ~/.ssh ключи не найдены',
     encrypted: 'зашифрован',

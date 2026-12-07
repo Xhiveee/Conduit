@@ -28,12 +28,18 @@ export function renderSidebar() {
         builtLang = lang;
         el.innerHTML = '';
 
+        const heading = document.createElement('h2');
+        heading.className = 'sb-heading';
+        heading.textContent = tr('Hosts');
+        el.appendChild(heading);
+
         const searchWrap = document.createElement('div');
         searchWrap.className = 'sb-search';
         const searchIcon = icon('search', 14);
         const search = document.createElement('input');
         search.type = 'text';
         search.placeholder = tr('Search hosts');
+        search.setAttribute('aria-label', tr('Search hosts'));
         search.spellcheck = false;
         search.value = filterText;
         search.addEventListener('input', () => { filterText = search.value; renderList(true); });
@@ -62,12 +68,11 @@ export function renderSidebar() {
             });
         };
         actions.append(newBtn, importBtn);
-        el.appendChild(actions);
 
         listEl = document.createElement('div');
         listEl.className = 'sb-list';
         listEl.id = 'sb-list';
-        el.appendChild(listEl);
+        el.append(listEl, actions);
     }
     renderList(false);
 }
@@ -120,7 +125,7 @@ function renderList(force: boolean) {
             const isCollapsed = collapsed.has(group);
             head.append(
                 icon(isCollapsed ? 'chevron-right' : 'chevron-down', 13),
-                document.createTextNode(group === '' ? tr('Hosts') : group),
+                document.createTextNode(group === '' ? tr('Ungrouped') : group),
             );
             const count = document.createElement('span');
             count.className = 'count';

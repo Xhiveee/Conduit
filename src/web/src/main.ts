@@ -12,6 +12,7 @@ import { renderAgent, focusAgentInput } from './agent-panel';
 import { toggleSettings } from './settings';
 import { icon } from './icons';
 import { toastError } from './toast';
+import { tr } from './i18n';
 import { initTooltips, installContextMenuGuard, escapeTop, layerDepth } from './ui';
 import { enhanceQuickConnect } from './quick-connect';
 import { WindowMinimise, WindowToggleMaximise, Quit } from '../wailsjs/runtime/runtime';
@@ -21,6 +22,7 @@ function renderAll() {
     syncTerminals();
     renderSidebar();
     renderAgent();
+    document.getElementById('quick-connect')!.setAttribute('aria-label', tr('Enter SSH address'));
 }
 
 function setupTitlebar() {

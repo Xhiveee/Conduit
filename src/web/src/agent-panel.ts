@@ -263,6 +263,7 @@ function buildChrome(el: HTMLElement) {
     inputWrap.className = 'ag-input';
     const ta = document.createElement('textarea');
     ta.placeholder = tr('Message the agent');
+    ta.setAttribute('aria-label', tr('Message the agent'));
     ta.rows = 1;
     ta.spellcheck = false;
     inputEl = ta;
@@ -271,6 +272,7 @@ function buildChrome(el: HTMLElement) {
         ta.style.height = Math.min(ta.scrollHeight, 168) + 'px';
     });
     ta.addEventListener('keydown', ev => {
+        if (ev.isComposing) return;
         if (ev.key === 'Escape') {
             if (activeChat()?.busy && state.activeChatId) {
                 ev.preventDefault();
@@ -358,6 +360,7 @@ function updateChrome() {
             sendBtn.appendChild(icon('send', 15));
             sendBtn.onclick = () => { if (inputEl) sendAgentMessage(inputEl.value); };
         }
+        sendBtn.setAttribute('aria-label', sendBtn.dataset.tip ?? '');
     }
     syncUsage(chat);
     syncMessages();
@@ -383,7 +386,6 @@ function onMsgsScroll() {
         } else {
             armSmoothWatchdog();
         }
-        updateFades();
         return;
     }
     if (dist <= 1) {
@@ -398,7 +400,6 @@ function onMsgsScroll() {
         if (!movedUp && dist > 1) queueAutoscroll();
     }
     updatePill();
-    updateFades();
 }
 
 function updatePill() {
@@ -494,15 +495,6 @@ function syncMessages() {
         updatePill();
     }
     if (pinned) queueAutoscroll();
-    updateFades();
-}
-
-function updateFades() {
-    if (!msgsEl) return;
-    const top = msgsEl.scrollTop > 4;
-    const bottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight > 4;
-    msgsEl.classList.toggle('fade-top', top);
-    msgsEl.classList.toggle('fade-bottom', bottom);
 }
 
 let thinkingEl: HTMLElement | null = null;
@@ -532,7 +524,7 @@ function buildEmpty(): HTMLElement {
     wrap.className = 'ag-empty';
     const hint = document.createElement('div');
     hint.className = 'msg system-note';
-    hint.textContent = tr('Ask the agent to inspect hosts, run commands, or manage sessions. It types into the terminal you see.');
+    hint.textContent = tr('Write a message or choose a prompt to edit before sending.');
     wrap.appendChild(hint);
     const list = document.createElement('div');
     list.className = 'ag-examples';
@@ -542,7 +534,7 @@ function buildEmpty(): HTMLElement {
         b.className = 'ag-example';
         const label = tr(ex);
         b.textContent = label;
-        b.onclick = () => sendAgentMessage(label);
+        b.onclick = () => { restoreInput(label); focusAgentInput(); };
         list.appendChild(b);
     }
     wrap.appendChild(list);

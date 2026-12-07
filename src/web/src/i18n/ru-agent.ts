@@ -45,7 +45,7 @@ export const ruAgent: Record<string, string> = {
     'Resume autoscroll': 'Возобновить автопрокрутку',
     'Jump to the newest message and follow the agent again': 'Снова перейти к последнему сообщению и следить за агентом',
 
-    'Ask the agent to inspect hosts, run commands, or manage sessions. It types into the terminal you see.': 'Попросите агента проверить хосты, выполнить команды или управлять сессиями. Он вводит команды в терминале, который вы видите.',
+    'Write a message or choose a prompt to edit before sending.': 'Напишите сообщение или выберите пример, чтобы отредактировать его перед отправкой.',
 
     'Enable full access': 'Включить полный доступ',
     'The agent will run commands and change hosts without asking for approval. Continue?': 'Агент будет выполнять команды и изменять хосты без запроса подтверждения. Продолжить?',

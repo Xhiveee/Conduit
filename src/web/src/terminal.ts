@@ -5,14 +5,12 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import * as App from '../wailsjs/go/main/App';
-import { state, settingsOrDefault, themeSettings, applyTermOptions, connectHost, retryTab, reconnectTab, onTabClosed, fitTab, activeTab, ensureTermFont, writeTermData, type Tab } from './state';
+import { state, settingsOrDefault, themeSettings, applyTermOptions, retryTab, reconnectTab, onTabClosed, fitTab, activeTab, ensureTermFont, writeTermData, type Tab } from './state';
 import { currentXtermTheme } from './themes';
 import { icon } from './icons';
-import { tr } from './i18n';
+import { tr, getLang } from './i18n';
 import { toastError } from './toast';
-import { openHostEditor } from './host-editor';
-import { importSSHConfig } from './sidebar';
-import { enhanceQuickConnect } from './quick-connect';
+import { focusQuickConnect } from './tabs';
 
 onTabClosed(tab => {
     tab.term?.dispose();
@@ -48,7 +46,7 @@ export function syncTerminals() {
         }
     }
     emptyRoot().classList.toggle('hidden', state.tabs.length > 0);
-    renderEmpty();
+    if (!state.tabs.length) renderEmpty();
 }
 
 async function createTermHost(tab: Tab) {
@@ -342,65 +340,21 @@ function renderError(tab: Tab) {
 
 function renderEmpty() {
     const el = emptyRoot();
-    el.innerHTML = '';
-    const wrap = document.createElement('div');
-    wrap.className = 'empty-qc';
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.placeholder = 'user@host:port';
-    input.spellcheck = false;
-    input.autocomplete = 'off';
-    input.id = 'empty-quick-connect';
-    wrap.appendChild(input);
-    enhanceQuickConnect(input);
-    el.appendChild(wrap);
-
-    if (state.hosts.length === 0) {
-        const hint = document.createElement('div');
-        hint.className = 'empty-hint';
-        hint.textContent = tr('Press Enter to connect. Keys from ~/.ssh and the ssh agent are tried automatically.');
-        el.appendChild(hint);
-        const btns = document.createElement('div');
-        btns.className = 'empty-actions';
-        const newBtn = document.createElement('button');
-        newBtn.className = 'btn primary';
-        newBtn.textContent = tr('New host');
-        newBtn.onclick = () => openHostEditor(null);
-        const importBtn = document.createElement('button');
-        importBtn.className = 'btn';
-        importBtn.textContent = tr('Import ssh config');
-        importBtn.onclick = () => { void importSSHConfig(); };
-        btns.append(newBtn, importBtn);
-        el.appendChild(btns);
-        return;
-    }
-
-    const title = document.createElement('div');
-    title.className = 'empty-title';
-    title.textContent = tr('or connect to a host');
-    el.appendChild(title);
-
-    const grid = document.createElement('div');
-    grid.className = 'empty-hosts';
-    for (const h of state.hosts.slice(0, 12)) {
-        const card = document.createElement('button');
-        card.className = 'empty-host';
-        const dot = document.createElement('span');
-        dot.className = 'dot';
-        if (h.color) dot.style.background = h.color;
-        const txt = document.createElement('span');
-        txt.style.flex = '1';
-        txt.style.textAlign = 'left';
-        const name = document.createElement('div');
-        name.className = 'eh-name';
-        name.textContent = h.name || h.user + '@' + h.address;
-        const sub = document.createElement('div');
-        sub.className = 'eh-sub';
-        sub.textContent = h.user + '@' + h.address + (h.port && h.port !== 22 ? ':' + h.port : '');
-        txt.append(name, sub);
-        card.append(dot, txt);
-        card.onclick = () => { void connectHost(h); };
-        grid.appendChild(card);
-    }
-    el.appendChild(grid);
+    const lang = getLang();
+    if (el.dataset.lang === lang) return;
+    el.dataset.lang = lang;
+    const content = document.createElement('div');
+    content.className = 'empty-start';
+    const mark = icon('terminal', 22);
+    mark.classList.add('empty-mark');
+    const title = document.createElement('h1');
+    title.textContent = tr('SSH connection');
+    const hint = document.createElement('p');
+    hint.textContent = tr('Enter an address or pick a saved host.');
+    const action = document.createElement('button');
+    action.className = 'btn primary';
+    action.textContent = tr('Enter SSH address');
+    action.onclick = focusQuickConnect;
+    content.append(mark, title, hint, action);
+    el.replaceChildren(content);
 }

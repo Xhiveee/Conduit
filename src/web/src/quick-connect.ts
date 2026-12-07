@@ -75,6 +75,7 @@ export function enhanceQuickConnect(input: HTMLInputElement) {
     input.addEventListener('input', refresh);
     input.addEventListener('focus', refresh);
     input.addEventListener('keydown', ev => {
+        if (ev.isComposing) return;
         if (ev.key === 'ArrowDown' && items.length) {
             ev.preventDefault();
             active = (active + 1) % items.length;
