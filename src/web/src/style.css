@@ -130,6 +130,7 @@ button:focus-visible, [tabindex]:focus-visible, .no-drag:focus-visible {
     height: 100vh;
     display: grid;
     grid-template-rows: 2.25rem 1fr;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 #titlebar {
@@ -262,7 +263,7 @@ button:focus-visible, [tabindex]:focus-visible, .no-drag:focus-visible {
     flex: 1;
     display: flex;
     flex-direction: column;
-    min-width: 0;
+    min-width: min(10rem, 20%);
     min-height: 0;
     order: 4;
 }
@@ -506,19 +507,24 @@ body.agent-left #center { order: 4; }
     line-height: 1.6;
 }
 
-#tabbar {
+#tabrow {
     --wails-draggable: drag;
     display: flex;
-    align-items: stretch;
     height: 2.25rem;
     background: var(--bg);
     border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+#tabbar {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    flex: 0 1 auto;
+    min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
-    flex-shrink: 0;
-    scrollbar-width: none;
 }
-#tabbar::-webkit-scrollbar { display: none; }
 
 .tab {
     --wails-draggable: no-drag;

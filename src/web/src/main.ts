@@ -11,6 +11,7 @@ import { renderSidebar } from './sidebar';
 import { renderAgent, focusAgentInput } from './agent-panel';
 import { toggleSettings } from './settings';
 import { icon } from './icons';
+import { toastError } from './toast';
 import { initTooltips, installContextMenuGuard, escapeTop, layerDepth } from './ui';
 import { enhanceQuickConnect } from './quick-connect';
 import { WindowMinimise, WindowToggleMaximise, Quit } from '../wailsjs/runtime/runtime';
@@ -62,6 +63,7 @@ function setupSplitters() {
             document.body.classList.add('no-anim');
             startX = ev.clientX;
             startW = target.getBoundingClientRect().width / uiScale();
+            currentW = 0;
             split.classList.add('dragging');
             ev.preventDefault();
         });
@@ -83,7 +85,7 @@ function setupSplitters() {
                 const s = settingsOrDefault();
                 if (kind === 'sidebar') s.sidebarWidth = Math.round(currentW);
                 else s.agentWidth = Math.round(currentW);
-                void App.SaveSettings(s);
+                void App.SaveSettings(s).catch(toastError);
             }
         });
     };
@@ -94,7 +96,7 @@ function setupSplitters() {
 function togglePanel(key: 'sidebarVisible' | 'agentVisible') {
     const s = settingsOrDefault();
     s[key] = !s[key];
-    void App.SaveSettings(s);
+    void App.SaveSettings(s).catch(toastError);
 }
 
 function setupShortcuts() {

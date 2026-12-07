@@ -4,8 +4,17 @@ import { contextMenuAt, type MenuEntry } from './ui';
 import { tr, getLang } from './i18n';
 
 const bar = () => document.getElementById('tabbar')!;
+const row = () => document.getElementById('tabrow')!;
 const els = new Map<string, HTMLElement>();
 let builtLang = '';
+let revealedNode: HTMLElement | null = null;
+
+function revealNode(el: HTMLElement, node: HTMLElement) {
+    const left = node.offsetLeft;
+    const right = left + node.offsetWidth;
+    if (left < el.scrollLeft || node.offsetWidth > el.clientWidth) el.scrollLeft = left;
+    else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
+}
 
 export function renderTabs() {
     const el = bar();
@@ -14,7 +23,7 @@ export function renderTabs() {
         builtLang = lang;
         for (const node of els.values()) node.remove();
         els.clear();
-        el.querySelector('.new-tab')?.remove();
+        row().querySelector('.new-tab')?.remove();
     }
     const seen = new Set<string>();
     state.tabs.forEach((tab, i) => {
@@ -56,16 +65,20 @@ export function renderTabs() {
             els.delete(key);
         }
     }
-    let add = el.querySelector('.new-tab') as HTMLElement | null;
+    let add = row().querySelector('.new-tab') as HTMLElement | null;
     if (!add) {
         add = document.createElement('button');
         add.className = 'tab new-tab';
         add.dataset.tip = tr('New quick connect');
+        add.setAttribute('aria-label', tr('New quick connect'));
         add.dataset.tipKeys = 'Ctrl+Shift+T';
         add.appendChild(icon('plus', 15));
         add.onclick = () => focusQuickConnect();
-        el.appendChild(add);
+        row().appendChild(add);
     }
+    const active = els.get(state.activeKey) ?? null;
+    if (active && active !== revealedNode) revealNode(el, active);
+    revealedNode = active;
 }
 
 function tabEl(tab: Tab): HTMLElement {
@@ -85,6 +98,7 @@ function tabEl(tab: Tab): HTMLElement {
 
     const close = document.createElement('button');
     close.className = 't-close';
+    close.setAttribute('aria-label', tr('Close tab'));
     close.appendChild(icon('x', 12));
     close.onclick = ev => { ev.stopPropagation(); closeTab(tab.key); };
     el.appendChild(close);
@@ -92,6 +106,7 @@ function tabEl(tab: Tab): HTMLElement {
     el.onclick = () => activateTab(tab.key);
     el.tabIndex = 0;
     el.onkeydown = ev => {
+        if (ev.target !== el) return;
         if (ev.key === 'Enter' || ev.key === ' ') {
             ev.preventDefault();
             activateTab(tab.key);

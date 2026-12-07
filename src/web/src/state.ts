@@ -608,6 +608,7 @@ export function activateTab(key: string) {
     state.activeKey = key;
     notify();
     requestAnimationFrame(() => {
+        if (state.activeKey !== key) return;
         state.tabs.forEach(t => t.termEl?.classList.toggle('active', t.key === key));
         fitTab(tab);
         tab.term?.focus();
