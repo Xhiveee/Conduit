@@ -1,7 +1,6 @@
 import * as App from '../wailsjs/go/main/App';
 import { BrowserOpenURL } from '../wailsjs/runtime/runtime';
 import { notify, applyAll, settingsOrDefault } from './state';
-import { BUILTIN_THEMES } from './themes';
 import { icon } from './icons';
 import { toastError, toastInfo } from './toast';
 import { tr, applyLanguage } from './i18n';
@@ -153,42 +152,16 @@ function renderAppearance(pane: HTMLElement) {
     const s = settingsOrDefault();
     const g = group();
 
-    const themes = document.createElement('div');
-    themes.className = 'theme-grid';
-    for (const t of BUILTIN_THEMES) {
-        const card = document.createElement('button');
-        card.className = 'theme-card' + (s.themeId === t.id ? ' sel' : '');
-        const prev = document.createElement('div');
-        prev.className = 'theme-prev';
-        prev.style.background = t.ui['--bg'] ?? '#000';
-        const dots = ['--accent', '--agent', '--danger', '--text-2'];
-        for (const v of dots) {
-            const d = document.createElement('span');
-            d.className = 'tp-dot';
-            d.style.background = t.ui[v] ?? '#888';
-            prev.appendChild(d);
-        }
-        const bar1 = document.createElement('div');
-        bar1.className = 'tp-bar';
-        bar1.style.background = t.ui['--surface-3'] ?? '#333';
-        const bar2 = document.createElement('div');
-        bar2.className = 'tp-bar';
-        bar2.style.background = t.ui['--accent'] ?? '#7fd18b';
-        bar2.style.opacity = '0.5';
-        prev.append(bar1, bar2);
-        const name = document.createElement('div');
-        name.className = 'theme-name';
-        name.textContent = tr(t.name);
-        card.append(prev, name);
-        card.onclick = () => {
-            if (s.themeId === t.id) return;
-            update({ themeId: t.id });
-            document.querySelectorAll('.theme-card').forEach(c => c.classList.remove('sel'));
-            card.classList.add('sel');
-        };
-        themes.appendChild(card);
-    }
-    g.appendChild(themes);
+    const themeSel = uiSelect({
+        value: s.themeId,
+        options: [
+            { value: 'system', label: tr('System') },
+            { value: 'black', label: tr('Dark') },
+            { value: 'light', label: tr('Light') },
+        ],
+        onChange: v => update({ themeId: v }),
+    });
+    g.appendChild(row(tr('Theme'), tr('Follow the system or pick a fixed palette'), themeSel));
 
     const langSel = uiSelect({
         value: s.language || '',

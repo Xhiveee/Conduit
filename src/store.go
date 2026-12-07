@@ -94,7 +94,7 @@ const defaultFontFamily = `"JetBrains Mono", "Cascadia Mono", Consolas, monospac
 
 func defaultSettings() Settings {
 	return Settings{
-		ThemeID:        "black",
+		ThemeID:        "system",
 		FontFamily:     defaultFontFamily,
 		FontSize:       14,
 		FontWeight:     400,
@@ -208,6 +208,10 @@ func mergeSettings(def, cur Settings, m map[string]interface{}) Settings {
 	ai, _ := m["ai"].(map[string]interface{})
 	hasAI := func(k string) bool { _, ok := ai[k]; return ok }
 	out := cur
+	switch out.ThemeID {
+	case "oled", "dark", "graphite", "nord", "solarized-dark":
+		out.ThemeID = "black"
+	}
 	if !has("themeId") || out.ThemeID == "" || !builtinThemeIDs[out.ThemeID] {
 		out.ThemeID = def.ThemeID
 	}

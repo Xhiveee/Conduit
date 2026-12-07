@@ -16,9 +16,24 @@ function revealNode(el: HTMLElement, node: HTMLElement) {
     else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
 }
 
+function renderHome() {
+    let home = row().querySelector('.home-tab') as HTMLButtonElement | null;
+    if (!home) {
+        home = document.createElement('button');
+        home.type = 'button';
+        home.className = 'tab home-tab';
+        home.onclick = () => activateTab('');
+        row().insertBefore(home, bar());
+    }
+    home.textContent = tr('Home');
+    home.classList.toggle('active', !state.activeKey);
+    home.setAttribute('aria-pressed', String(!state.activeKey));
+}
+
 export function renderTabs() {
     const el = bar();
     const lang = getLang();
+    renderHome();
     if (builtLang !== lang) {
         builtLang = lang;
         for (const node of els.values()) node.remove();
@@ -172,6 +187,7 @@ function closeOthers(keepKey: string) {
 }
 
 export function focusQuickConnect() {
+    if (state.activeKey) activateTab('');
     const qc = document.getElementById('quick-connect') as HTMLInputElement | null;
     qc?.focus();
     qc?.select();

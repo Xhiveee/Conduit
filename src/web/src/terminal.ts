@@ -10,7 +10,7 @@ import { currentXtermTheme } from './themes';
 import { icon } from './icons';
 import { tr, getLang } from './i18n';
 import { toastError } from './toast';
-import { focusQuickConnect } from './tabs';
+import { enhanceQuickConnect } from './quick-connect';
 
 onTabClosed(tab => {
     tab.term?.dispose();
@@ -45,8 +45,8 @@ export function syncTerminals() {
             child.remove();
         }
     }
-    emptyRoot().classList.toggle('hidden', state.tabs.length > 0);
-    if (!state.tabs.length) renderEmpty();
+    emptyRoot().classList.toggle('hidden', !!state.activeKey);
+    if (!state.activeKey) renderEmpty();
 }
 
 async function createTermHost(tab: Tab) {
@@ -343,18 +343,30 @@ function renderEmpty() {
     const lang = getLang();
     if (el.dataset.lang === lang) return;
     el.dataset.lang = lang;
-    const content = document.createElement('div');
-    content.className = 'empty-start';
+    const form = document.createElement('form');
+    form.className = 'empty-start';
     const mark = icon('terminal', 22);
     mark.classList.add('empty-mark');
     const title = document.createElement('h1');
     title.textContent = tr('SSH connection');
-    const hint = document.createElement('p');
-    hint.textContent = tr('Enter an address or pick a saved host.');
+    const label = document.createElement('label');
+    label.htmlFor = 'quick-connect';
+    label.textContent = tr('SSH address or saved host');
+    const input = document.createElement('input');
+    input.id = 'quick-connect';
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    const syntax = document.createElement('div');
+    syntax.className = 'empty-syntax';
+    syntax.id = 'quick-connect-syntax';
+    syntax.textContent = 'user@host:port';
+    input.setAttribute('aria-describedby', syntax.id);
     const action = document.createElement('button');
+    action.type = 'submit';
     action.className = 'btn primary';
-    action.textContent = tr('Enter SSH address');
-    action.onclick = focusQuickConnect;
-    content.append(mark, title, hint, action);
-    el.replaceChildren(content);
+    action.textContent = tr('Connect');
+    form.append(mark, title, label, syntax, input, action);
+    el.replaceChildren(form);
+    enhanceQuickConnect(input);
 }

@@ -19,22 +19,17 @@ export const ruAgent: Record<string, string> = {
     'List keys': 'Список ключей',
     'List themes': 'Список тем',
 
-    'Check disk usage on this server': 'Проверь использование диска на этом сервере',
-    'Show the last 50 lines of syslog': 'Покажи последние 50 строк syslog',
-    'List my saved hosts': 'Покажи мои сохранённые хосты',
 
     'Double-click to rename': 'Дважды щёлкните, чтобы переименовать',
     'Agent settings': 'Настройки агента',
     'Chats': 'Чаты',
     'New chat': 'Новый чат',
     'Chat actions': 'Действия с чатом',
-    'Target: ': 'Цель: ',
+    'Terminal: {name}': 'Терминал: {name}',
     'full access': 'полный доступ',
     'Message the agent': 'Сообщение агенту',
-    'no model': 'модель не выбрана',
     'host': 'хост',
     'Attach to server': 'Выбрать сервер',
-    'none': 'нет',
     'Full access on — commands run without approval': 'Полный доступ включён — команды выполняются без подтверждения',
     'Full access — run commands without approval': 'Полный доступ — команды выполняются без подтверждения',
     'Stop agent': 'Остановить агента',
@@ -45,7 +40,6 @@ export const ruAgent: Record<string, string> = {
     'Resume autoscroll': 'Возобновить автопрокрутку',
     'Jump to the newest message and follow the agent again': 'Снова перейти к последнему сообщению и следить за агентом',
 
-    'Write a message or choose a prompt to edit before sending.': 'Напишите сообщение или выберите пример, чтобы отредактировать его перед отправкой.',
 
     'Enable full access': 'Включить полный доступ',
     'The agent will run commands and change hosts without asking for approval. Continue?': 'Агент будет выполнять команды и изменять хосты без запроса подтверждения. Продолжить?',

@@ -37,3 +37,27 @@ func TestCorruptedSettingsAreQuarantined(t *testing.T) {
 		t.Fatal("corrupted settings were not backed up")
 	}
 }
+
+func TestMergeSettingsThemeIDs(t *testing.T) {
+	def := defaultSettings()
+	if def.ThemeID != "system" {
+		t.Fatalf("default theme = %q, want system", def.ThemeID)
+	}
+	cases := map[string]string{
+		"nord":           "black",
+		"solarized-dark": "black",
+		"oled":           "black",
+		"dark":           "black",
+		"light":          "light",
+		"black":          "black",
+		"system":         "system",
+		"bogus":          def.ThemeID,
+		"":               def.ThemeID,
+	}
+	for in, want := range cases {
+		got := mergeSettings(def, Settings{ThemeID: in}, map[string]interface{}{"themeId": in}).ThemeID
+		if got != want {
+			t.Errorf("mergeSettings(themeId=%q) = %q, want %q", in, got, want)
+		}
+	}
+}

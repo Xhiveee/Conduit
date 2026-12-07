@@ -5,7 +5,7 @@ import { applyLanguage, localizeShell, tr, translateError } from './i18n';
 import { EventsOn } from '../wailsjs/runtime/runtime';
 import * as App from '../wailsjs/go/main/App';
 import type { main } from '../wailsjs/go/models';
-import { applyTheme, currentXtermTheme, resolveTheme } from './themes';
+import { applyTheme, currentXtermTheme, resolveTheme, systemDark } from './themes';
 import { toastError, toastInfo } from './toast';
 import { confirmDialog, promptDialog } from './ui/dialog';
 
@@ -129,7 +129,9 @@ export async function init() {
     const first = chats.find(c => !c.archived);
     if (first) state.activeChatId = first.id;
     for (const s of sessions) upsertSessionTab(s);
+    state.activeKey = '';
     applyAll();
+    systemDark.addEventListener('change', () => { if (state.settings?.themeId === 'system') applyAll(); });
     wireEvents();
     state.booted = true;
     notify();
@@ -604,9 +606,10 @@ export function upsertSessionTab(info: main.SessionInfo) {
 
 export function activateTab(key: string) {
     const tab = state.tabs.find(t => t.key === key);
-    if (!tab) return;
+    if (key && !tab) return;
     state.activeKey = key;
     notify();
+    if (!tab) return;
     requestAnimationFrame(() => {
         if (state.activeKey !== key) return;
         state.tabs.forEach(t => t.termEl?.classList.toggle('active', t.key === key));
@@ -624,10 +627,9 @@ export function fitTab(tab: Tab) {
 }
 
 export function cycleTab(dir: number) {
-    if (state.tabs.length < 2) return;
-    const idx = state.tabs.findIndex(t => t.key === state.activeKey);
-    const next = (idx + dir + state.tabs.length) % state.tabs.length;
-    activateTab(state.tabs[next].key);
+    const keys = ['', ...state.tabs.map(t => t.key)];
+    const idx = keys.indexOf(state.activeKey);
+    activateTab(keys[(idx + dir + keys.length) % keys.length]);
 }
 
 type ConnResult = { id: string } | { error: string };

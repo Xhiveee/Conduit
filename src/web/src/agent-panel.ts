@@ -107,24 +107,17 @@ const TOOL_LABELS: Record<string, string> = {
     list_themes: 'List themes',
 };
 
-const EXAMPLES = [
-    'Check disk usage on this server',
-    'Show the last 50 lines of syslog',
-    'List my saved hosts',
-];
-
 let built = false;
 let builtLang = '';
 let titleEl: HTMLElement | null = null;
 let chipEl: HTMLButtonElement | null = null;
-let modelEl: HTMLButtonElement | null = null;
-let targetVal: HTMLElement | null = null;
+let moreBtn: HTMLButtonElement | null = null;
+let targetEl: HTMLElement | null = null;
 let msgsEl: HTMLElement | null = null;
 let listEl: HTMLElement | null = null;
 let pillEl: HTMLButtonElement | null = null;
 let usageEl: HTMLElement | null = null;
 let sendBtn: HTMLButtonElement | null = null;
-let emptyEl: HTMLElement | null = null;
 let chatBtn: HTMLButtonElement | null = null;
 let accessBtn: HTMLButtonElement | null = null;
 let accessBadge: HTMLElement | null = null;
@@ -182,50 +175,15 @@ function buildChrome(el: HTMLElement) {
     titleEl.className = 'ag-title';
     titleEl.title = tr('Double-click to rename');
     titleEl.ondblclick = () => startRename();
-    chipEl = document.createElement('button');
-    chipEl.className = 'ag-chip';
-    chipEl.type = 'button';
     titleWrap.append(titleEl);
-    modelEl = document.createElement('button');
-    modelEl.className = 'ag-model';
-    modelEl.type = 'button';
-    modelEl.dataset.tip = tr('Agent settings');
-    modelEl.onclick = () => toggleSettings('agent');
-
-    chatBtn = document.createElement('button');
-    chatBtn.className = 'ag-btn';
-    chatBtn.dataset.tip = tr('Chats');
-    chatBtn.appendChild(icon('messages-square', 15));
-    chatBtn.onclick = () => { state.chatListOpen = !state.chatListOpen; notify(); };
-    const newBtn = document.createElement('button');
-    newBtn.className = 'ag-btn';
-    newBtn.dataset.tip = tr('New chat');
-    newBtn.appendChild(icon('plus', 15));
-    newBtn.onclick = () => { void createChat(); };
-    const moreBtn = document.createElement('button');
+    moreBtn = document.createElement('button');
     moreBtn.className = 'ag-btn';
+    moreBtn.type = 'button';
     moreBtn.dataset.tip = tr('Chat actions');
     moreBtn.appendChild(icon('ellipsis', 15));
     moreBtn.onclick = ev => chatMenu(ev);
-    accessBtn = document.createElement('button');
-    accessBtn.className = 'ag-btn';
-    accessBtn.type = 'button';
-    accessBtn.onclick = () => { void toggleFullAccess(); };
-    head.append(titleWrap, modelEl, accessBtn, chatBtn, newBtn, moreBtn);
+    head.append(titleWrap, moreBtn);
     el.appendChild(head);
-
-    const target = document.createElement('div');
-    target.className = 'ag-target';
-    const tlabel = document.createElement('span');
-    tlabel.className = 'ag-target-label';
-    tlabel.textContent = tr('Target: ');
-    targetVal = document.createElement('b');
-    accessBadge = document.createElement('span');
-    accessBadge.className = 'ag-full-access';
-    accessBadge.textContent = tr('full access');
-    accessBadge.hidden = true;
-    target.append(tlabel, chipEl, targetVal, accessBadge);
-    el.appendChild(target);
 
     const body = document.createElement('div');
     body.className = 'ag-body';
@@ -262,7 +220,6 @@ function buildChrome(el: HTMLElement) {
     const inputWrap = document.createElement('div');
     inputWrap.className = 'ag-input';
     const ta = document.createElement('textarea');
-    ta.placeholder = tr('Message the agent');
     ta.setAttribute('aria-label', tr('Message the agent'));
     ta.rows = 1;
     ta.spellcheck = false;
@@ -287,63 +244,103 @@ function buildChrome(el: HTMLElement) {
             sendAgentMessage(ta.value);
         }
     });
+
     const row = document.createElement('div');
     row.className = 'ag-input-row';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'ag-toolbar';
+    const tools = document.createElement('div');
+    tools.className = 'ag-tools';
+    const newBtn = document.createElement('button');
+    newBtn.className = 'ag-btn';
+    newBtn.type = 'button';
+    newBtn.dataset.tip = tr('New chat');
+    newBtn.appendChild(icon('plus', 15));
+    newBtn.onclick = () => { void createChat(); };
+    chatBtn = document.createElement('button');
+    chatBtn.className = 'ag-btn';
+    chatBtn.type = 'button';
+    chatBtn.dataset.tip = tr('Chats');
+    chatBtn.appendChild(icon('messages-square', 15));
+    chatBtn.onclick = () => { state.chatListOpen = !state.chatListOpen; notify(); };
+    chipEl = document.createElement('button');
+    chipEl.className = 'ag-chip';
+    chipEl.type = 'button';
+    accessBtn = document.createElement('button');
+    accessBtn.className = 'ag-btn';
+    accessBtn.type = 'button';
+    accessBtn.onclick = () => { void toggleFullAccess(); };
+    accessBadge = document.createElement('span');
+    accessBadge.className = 'ag-full-access';
+    accessBadge.textContent = tr('full access');
+    accessBadge.hidden = true;
+    const gearBtn = document.createElement('button');
+    gearBtn.className = 'ag-btn';
+    gearBtn.type = 'button';
+    gearBtn.dataset.tip = tr('Agent settings');
+    gearBtn.appendChild(icon('settings', 15));
+    gearBtn.onclick = () => toggleSettings('agent');
+    tools.append(newBtn, chatBtn, chipEl, accessBtn, accessBadge, gearBtn);
     sendBtn = document.createElement('button');
     sendBtn.className = 'ag-send';
     sendBtn.type = 'button';
+    toolbar.append(tools, sendBtn);
+    row.append(ta, toolbar);
+    targetEl = document.createElement('div');
+    targetEl.className = 'ag-session-target';
+    row.prepend(targetEl);
+    for (const button of [newBtn, chatBtn, gearBtn, moreBtn]) button.setAttribute('aria-label', button.dataset.tip ?? '');
     usageEl = document.createElement('div');
     usageEl.className = 'ag-usage';
-    row.append(ta, sendBtn);
     inputWrap.append(row, usageEl);
     el.appendChild(inputWrap);
 }
 
 function updateChrome() {
-    const s = settingsOrDefault();
-    if (modelEl) modelEl.textContent = s.ai?.model || tr('no model');
     const chat = activeChat();
     const sum = state.activeChatId ? chatSummary(state.activeChatId) : undefined;
-    if (titleEl) titleEl.textContent = sum?.title || tr('New chat');
+    if (titleEl) titleEl.textContent = sum?.title || tr('Chat');
+    if (moreBtn) moreBtn.disabled = !state.activeChatId;
+    const host = sum?.hostId ? state.hosts.find(x => x.id === sum.hostId) : undefined;
     if (chipEl) {
         chipEl.innerHTML = '';
-        if (sum?.hostId) {
-            const h = state.hosts.find(x => x.id === sum.hostId);
-            chipEl.appendChild(icon('server', 12));
+        chipEl.disabled = !state.activeChatId;
+        chipEl.classList.toggle('attached', !!host);
+        chipEl.appendChild(icon(host ? 'server' : 'plug', 12));
+        const label = host ? host.name || host.user + '@' + host.address : tr('Attach to server');
+        if (host) {
             const sp = document.createElement('span');
-            sp.textContent = h ? (h.name || h.user + '@' + h.address) : tr('host');
+            sp.textContent = label;
             chipEl.appendChild(sp);
-            chipEl.classList.add('attached');
-            chipEl.onclick = ev => {
-            const me = ev.currentTarget as HTMLElement;
-            const r = me.getBoundingClientRect();
-            attachMenu({ clientX: r.left, clientY: r.bottom + 4 }, sum.hostId);
-        };
-        } else {
-            chipEl.appendChild(icon('plus', 12));
-            const sp = document.createElement('span');
-            sp.textContent = tr('Attach to server');
-            chipEl.appendChild(sp);
-            chipEl.classList.remove('attached');
-            chipEl.onclick = ev => {
-                const me = ev.currentTarget as HTMLElement;
-                const r = me.getBoundingClientRect();
-                attachMenu({ clientX: r.left, clientY: r.bottom + 4 }, '');
-            };
         }
+        chipEl.dataset.tip = label;
+        chipEl.setAttribute('aria-label', label);
+        chipEl.onclick = ev => {
+            const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+            attachMenu({ clientX: r.left, clientY: r.top - 4 }, sum?.hostId ?? '');
+        };
     }
-    const tid = state.activeChatId ? chatTargetSession(state.activeChatId) : agentTargetFallback();
-    const targetTab = state.tabs.find(t => t.sessionId === tid);
-    if (targetVal) targetVal.textContent = targetTab ? targetTab.title : tr('none');
-    if (chatBtn) chatBtn.classList.toggle('active', state.chatListOpen);
+    if (chatBtn) {
+        chatBtn.classList.toggle('active', state.chatListOpen);
+        chatBtn.setAttribute('aria-pressed', String(state.chatListOpen));
+    }
+    const targetId = state.activeChatId ? chatTargetSession(state.activeChatId) : agentTargetFallback();
+    const target = targetId ? state.tabs.find(t => t.sessionId === targetId) : undefined;
+    if (targetEl) {
+        targetEl.hidden = !target;
+        targetEl.textContent = target ? tr('Terminal: {name}', { name: target.title }) : '';
+        targetEl.title = targetEl.textContent;
+    }
     const full = fullAccessEnabled();
     if (accessBtn) {
         accessBtn.innerHTML = '';
         accessBtn.appendChild(icon(full ? 'shield-off' : 'shield-check', 15));
         accessBtn.classList.toggle('danger', full);
+        accessBtn.setAttribute('aria-pressed', String(full));
         accessBtn.dataset.tip = full
             ? tr('Full access on — commands run without approval')
             : tr('Full access — run commands without approval');
+        accessBtn.setAttribute('aria-label', accessBtn.dataset.tip);
     }
     if (accessBadge) accessBadge.hidden = !full;
 
@@ -447,7 +444,6 @@ function syncMessages() {
         renderedChatId = cid;
         msgEls.clear();
         msgsEl.innerHTML = '';
-        emptyEl = null;
         thinkingEl = null;
         smoothToBottom = false;
         window.clearTimeout(smoothWatchdog);
@@ -481,15 +477,6 @@ function syncMessages() {
         }
     }
     syncThinking(thinking);
-    if (entries.length === 0 && !thinking) {
-        if (!emptyEl) {
-            emptyEl = buildEmpty();
-            msgsEl.appendChild(emptyEl);
-        }
-    } else if (emptyEl) {
-        emptyEl.remove();
-        emptyEl = null;
-    }
     if (added && !pinned) {
         newCount += added;
         updatePill();
@@ -517,28 +504,6 @@ function msgSig(m: AgentMsg): string {
         return `tool:${t.callId}:${t.status}:${t.result.length}:${t.open}:${t.args}`;
     }
     return `${m.kind}:${m.content ?? ''}`;
-}
-
-function buildEmpty(): HTMLElement {
-    const wrap = document.createElement('div');
-    wrap.className = 'ag-empty';
-    const hint = document.createElement('div');
-    hint.className = 'msg system-note';
-    hint.textContent = tr('Write a message or choose a prompt to edit before sending.');
-    wrap.appendChild(hint);
-    const list = document.createElement('div');
-    list.className = 'ag-examples';
-    for (const ex of EXAMPLES) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'ag-example';
-        const label = tr(ex);
-        b.textContent = label;
-        b.onclick = () => { restoreInput(label); focusAgentInput(); };
-        list.appendChild(b);
-    }
-    wrap.appendChild(list);
-    return wrap;
 }
 
 async function createChat(hostId = '') {

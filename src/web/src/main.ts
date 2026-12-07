@@ -5,6 +5,7 @@ import '@fontsource/jetbrains-mono/latin-600.css';
 import '@fontsource/jetbrains-mono/cyrillic-600.css';
 import * as App from '../wailsjs/go/main/App';
 import { init, onUI, settingsOrDefault } from './state';
+import { applyTheme, resolveTheme } from './themes';
 import { renderTabs, handleTabShortcut, focusQuickConnect } from './tabs';
 import { syncTerminals, fitActive, toggleSearch } from './terminal';
 import { renderSidebar } from './sidebar';
@@ -12,9 +13,7 @@ import { renderAgent, focusAgentInput } from './agent-panel';
 import { toggleSettings } from './settings';
 import { icon } from './icons';
 import { toastError } from './toast';
-import { tr } from './i18n';
 import { initTooltips, installContextMenuGuard, escapeTop, layerDepth } from './ui';
-import { enhanceQuickConnect } from './quick-connect';
 import { WindowMinimise, WindowToggleMaximise, Quit } from '../wailsjs/runtime/runtime';
 
 function renderAll() {
@@ -22,7 +21,6 @@ function renderAll() {
     syncTerminals();
     renderSidebar();
     renderAgent();
-    document.getElementById('quick-connect')!.setAttribute('aria-label', tr('Enter SSH address'));
 }
 
 function setupTitlebar() {
@@ -42,9 +40,6 @@ function setupTitlebar() {
         if ((ev.target as HTMLElement).closest('button,input')) return;
         WindowToggleMaximise();
     });
-
-    const qc = document.getElementById('quick-connect') as HTMLInputElement;
-    enhanceQuickConnect(qc);
 }
 
 function uiScale(): number {
@@ -136,6 +131,7 @@ async function boot() {
     setupSplitters();
     setupShortcuts();
     onUI(renderAll);
+    applyTheme(resolveTheme({ themeId: 'system' }));
     await init();
     renderAll();
 }

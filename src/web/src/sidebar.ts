@@ -14,7 +14,11 @@ let chromeBuilt = false;
 let listEl: HTMLElement | null = null;
 let lastSig = '';
 let filterText = '';
-const collapsed = new Set<string>();
+
+let view: 'hosts' | 'keys' = 'hosts';
+let hostPage = 0;
+let keyPage = 0;
+const pageSize = 6;
 
 export function renderSidebar() {
     const el = root();
@@ -28,10 +32,10 @@ export function renderSidebar() {
         builtLang = lang;
         el.innerHTML = '';
 
-        const heading = document.createElement('h2');
-        heading.className = 'sb-heading';
-        heading.textContent = tr('Hosts');
-        el.appendChild(heading);
+        const switchEl = document.createElement('div');
+        switchEl.className = 'sb-switch';
+        switchEl.append(segButton('hosts', tr('Hosts')), segButton('keys', tr('Keys')));
+        el.appendChild(switchEl);
 
         const searchWrap = document.createElement('div');
         searchWrap.className = 'sb-search';
@@ -42,9 +46,21 @@ export function renderSidebar() {
         search.setAttribute('aria-label', tr('Search hosts'));
         search.spellcheck = false;
         search.value = filterText;
-        search.addEventListener('input', () => { filterText = search.value; renderList(true); });
+        search.addEventListener('input', () => { filterText = search.value; hostPage = 0; renderList(true); });
         searchWrap.append(searchIcon, search);
         el.appendChild(searchWrap);
+
+        listEl = document.createElement('div');
+        listEl.className = 'sb-list';
+        listEl.id = 'sb-list';
+        el.appendChild(listEl);
+
+        const pager = document.createElement('div');
+        pager.className = 'sb-pager';
+        const pageLabel = document.createElement('span');
+        pageLabel.className = 'sb-page';
+        pager.append(pagerButton('chevron-left', tr('Previous page'), -1), pageLabel, pagerButton('chevron-right', tr('Next page'), 1));
+        el.appendChild(pager);
 
         const actions = document.createElement('div');
         actions.className = 'sb-actions';
@@ -68,13 +84,33 @@ export function renderSidebar() {
             });
         };
         actions.append(newBtn, importBtn);
-
-        listEl = document.createElement('div');
-        listEl.className = 'sb-list';
-        listEl.id = 'sb-list';
-        el.append(listEl, actions);
+        el.appendChild(actions);
     }
     renderList(false);
+}
+
+function segButton(v: 'hosts' | 'keys', label: string): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sb-seg';
+    b.dataset.view = v;
+    b.textContent = label;
+    b.onclick = () => { view = v; renderList(true); };
+    return b;
+}
+
+function pagerButton(name: string, label: string, step: number): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sb-pager-btn';
+    b.setAttribute('aria-label', label);
+    b.dataset.tip = label;
+    b.appendChild(icon(name, 14));
+    b.onclick = () => {
+        if (view === 'hosts') hostPage += step; else keyPage += step;
+        renderList(true);
+    };
+    return b;
 }
 
 function sidebarSig(): string {
@@ -84,6 +120,9 @@ function sidebarSig(): string {
         state.tabs.map(t => [t.key, t.hostId, t.connected]),
         state.activeKey,
         filterText,
+        view,
+        hostPage,
+        keyPage,
     ]);
 }
 
@@ -92,119 +131,127 @@ function renderList(force: boolean) {
     const sig = sidebarSig();
     if (!force && sig === lastSig) return;
     lastSig = sig;
+    const el = root();
+    const hostsView = view === 'hosts';
+    el.querySelectorAll<HTMLButtonElement>('.sb-seg').forEach(b => {
+        const on = b.dataset.view === view;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+    });
+    el.querySelector('.sb-search')!.classList.toggle('hidden', !hostsView);
+    el.querySelector('.sb-actions')!.classList.toggle('hidden', !hostsView);
     listEl.innerHTML = '';
+    if (force) listEl.scrollTop = 0;
+    if (hostsView) renderHosts(listEl);
+    else renderKeys(listEl);
+}
+
+function pageCount(n: number): number {
+    return Math.max(1, Math.ceil(n / pageSize));
+}
+
+function renderHosts(list: HTMLElement) {
+    const hosts = orderedHosts(filteredHosts());
+    hostPage = Math.min(hostPage, pageCount(hosts.length) - 1);
+    renderPager(hostPage, pageCount(hosts.length));
+    if (hosts.length === 0) {
+        emptyNote(list, state.hosts.length === 0
+            ? tr('No hosts yet. Add one or import your ssh config.')
+            : tr('No hosts match your search.'));
+        return;
+    }
+    let section: HTMLElement | null = null;
+    let current = '';
+    for (const h of hosts.slice(hostPage * pageSize, (hostPage + 1) * pageSize)) {
+        const group = h.group || '';
+        if (!section || group !== current) {
+            current = group;
+            section = document.createElement('div');
+            section.className = 'sb-section';
+            const head = document.createElement('div');
+            head.className = 'sb-section-head';
+            head.textContent = group === '' ? tr('Ungrouped') : group;
+            section.appendChild(head);
+            list.appendChild(section);
+        }
+        section.appendChild(hostRow(h));
+    }
+}
+
+function renderKeys(list: HTMLElement) {
+    keyPage = Math.min(keyPage, pageCount(state.keys.length) - 1);
+    renderPager(keyPage, pageCount(state.keys.length));
+    if (state.keys.length === 0) {
+        emptyNote(list, tr('No keys found in ~/.ssh'));
+        return;
+    }
+    for (const k of state.keys.slice(keyPage * pageSize, (keyPage + 1) * pageSize)) list.appendChild(keyRow(k));
+}
+
+function emptyNote(list: HTMLElement, text: string) {
+    const empty = document.createElement('div');
+    empty.className = 'sb-empty';
+    empty.textContent = text;
+    list.appendChild(empty);
+}
+
+function renderPager(page: number, pages: number) {
+    const pager = root().querySelector<HTMLElement>('.sb-pager')!;
+    const focused = document.activeElement;
+    const buttons = pager.querySelectorAll<HTMLButtonElement>('.sb-pager-btn');
+    const prev = buttons[0];
+    const next = buttons[1];
+    pager.classList.toggle('hidden', pages <= 1);
+    pager.querySelector('.sb-page')!.textContent = `${page + 1} / ${pages}`;
+    prev.disabled = page <= 0;
+    next.disabled = page >= pages - 1;
+    if (focused === prev && prev.disabled && !next.disabled) next.focus();
+    else if (focused === next && next.disabled && !prev.disabled) prev.focus();
+}
+
+function filteredHosts() {
     const q = filterText.trim().toLowerCase();
-    const hosts = state.hosts.filter(h =>
+    return state.hosts.filter(h =>
         !q || [h.name, h.address, h.user, h.group].some(v => (v || '').toLowerCase().includes(q))
     );
+}
 
-    if (hosts.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'sb-empty';
-        empty.textContent = state.hosts.length === 0
-            ? tr('No hosts yet. Add one or import your ssh config.')
-            : tr('No hosts match your search.');
-        listEl.appendChild(empty);
-    } else {
-        const groups = new Map<string, typeof hosts>();
-        for (const h of hosts) {
-            const g = h.group || '';
-            if (!groups.has(g)) groups.set(g, []);
-            groups.get(g)!.push(h);
-        }
-        const sorted = [...groups.entries()].sort(([a], [b]) => {
+function orderedHosts(hosts: (typeof state.hosts)[number][]) {
+    const groups = new Map<string, (typeof state.hosts)[number][]>();
+    for (const h of hosts) {
+        const g = h.group || '';
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g)!.push(h);
+    }
+    return [...groups.entries()]
+        .sort(([a], [b]) => {
             if (a === '') return -1;
             if (b === '') return 1;
             return a.localeCompare(b);
-        });
-        for (const [group, items] of sorted) {
-            const section = document.createElement('div');
-            section.className = 'sb-section';
-            const head = document.createElement('button');
-            head.className = 'sb-section-head';
-            const isCollapsed = collapsed.has(group);
-            head.append(
-                icon(isCollapsed ? 'chevron-right' : 'chevron-down', 13),
-                document.createTextNode(group === '' ? tr('Ungrouped') : group),
-            );
-            const count = document.createElement('span');
-            count.className = 'count';
-            count.textContent = String(items.length);
-            head.appendChild(count);
-            const body = document.createElement('div');
-            body.className = 'sb-body' + (isCollapsed ? ' collapsed' : '');
-            const inner = document.createElement('div');
-            inner.className = 'sb-body-inner';
-            for (const h of items) inner.appendChild(hostRow(h));
-            body.appendChild(inner);
-            head.onclick = () => {
-                const nowCollapsed = body.classList.toggle('collapsed');
-                if (nowCollapsed) collapsed.add(group); else collapsed.delete(group);
-                head.firstElementChild?.replaceWith(icon(nowCollapsed ? 'chevron-right' : 'chevron-down', 13));
-            };
-            section.appendChild(head);
-            section.appendChild(body);
-            listEl.appendChild(section);
-        }
-    }
+        })
+        .flatMap(([, items]) => items);
+}
 
-    const keySection = document.createElement('div');
-    keySection.className = 'sb-section';
-    const keyHead = document.createElement('button');
-    keyHead.className = 'sb-section-head';
-    const keyCollapsed = collapsed.has('__keys__');
-    keyHead.append(
-        icon(keyCollapsed ? 'chevron-right' : 'chevron-down', 13),
-        icon('key-round', 13),
-        document.createTextNode(tr('Keys')),
-    );
-    const kcount = document.createElement('span');
-    kcount.className = 'count';
-    kcount.textContent = String(state.keys.length);
-    keyHead.appendChild(kcount);
-    const kbody = document.createElement('div');
-    kbody.className = 'sb-body' + (keyCollapsed ? ' collapsed' : '');
-    const kinner = document.createElement('div');
-    kinner.className = 'sb-body-inner';
-    kbody.appendChild(kinner);
-    keyHead.onclick = () => {
-        const nowCollapsed = kbody.classList.toggle('collapsed');
-        if (nowCollapsed) collapsed.add('__keys__'); else collapsed.delete('__keys__');
-        keyHead.firstElementChild?.replaceWith(icon(nowCollapsed ? 'chevron-right' : 'chevron-down', 13));
-    };
-    keySection.appendChild(keyHead);
-    keySection.appendChild(kbody);
-    if (!keyCollapsed) {
-        if (state.keys.length === 0) {
-            const none = document.createElement('div');
-            none.className = 'sb-empty';
-            none.style.padding = '8px 16px';
-            none.textContent = tr('No keys found in ~/.ssh');
-            kinner.appendChild(none);
-        }
-        for (const k of state.keys) {
-            const row = document.createElement('div');
-            row.className = 'key-row';
-            const isAgent = k.source === 'agent';
-            const base = k.path.split(/[\\/]/).pop() || k.path;
-            const label = isAgent ? 'agent: ' + (k.comment || k.type || 'key') : base;
-            row.dataset.tip = [isAgent ? 'ssh-agent' : k.path, k.fingerprint, k.comment].filter(Boolean).join('\n');
-            const top = document.createElement('div');
-            top.className = 'kr-top';
-            top.appendChild(icon(isAgent ? 'server' : 'file-key', 13));
-            const nameEl = document.createElement('span');
-            nameEl.className = 'kname';
-            nameEl.textContent = label;
-            top.appendChild(nameEl);
-            const meta = document.createElement('div');
-            meta.className = 'kmeta';
-            meta.textContent = [k.type, k.fingerprint ? k.fingerprint.slice(0, 24) + '…' : '', k.encrypted ? tr('encrypted') : ''].filter(Boolean).join(' · ');
-            row.append(top, meta);
-            row.tabIndex = 0;
-            kinner.appendChild(row);
-        }
-    }
-    listEl.appendChild(keySection);
+function keyRow(k: (typeof state.keys)[number]): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'key-row';
+    const isAgent = k.source === 'agent';
+    const base = k.path.split(/[\\/]/).pop() || k.path;
+    const label = isAgent ? 'agent: ' + (k.comment || k.type || 'key') : base;
+    row.dataset.tip = [isAgent ? 'ssh-agent' : k.path, k.fingerprint, k.comment].filter(Boolean).join('\n');
+    const top = document.createElement('div');
+    top.className = 'kr-top';
+    top.appendChild(icon(isAgent ? 'server' : 'file-key', 13));
+    const nameEl = document.createElement('span');
+    nameEl.className = 'kname';
+    nameEl.textContent = label;
+    top.appendChild(nameEl);
+    const meta = document.createElement('div');
+    meta.className = 'kmeta';
+    meta.textContent = [k.type, k.fingerprint ? k.fingerprint.slice(0, 24) + '…' : '', k.encrypted ? tr('encrypted') : ''].filter(Boolean).join(' · ');
+    row.append(top, meta);
+    row.tabIndex = 0;
+    return row;
 }
 
 function hostAddress(h: (typeof state.hosts)[number]): string {

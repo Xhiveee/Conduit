@@ -75,7 +75,10 @@ export function enhanceQuickConnect(input: HTMLInputElement) {
     input.addEventListener('input', refresh);
     input.addEventListener('focus', refresh);
     input.addEventListener('keydown', ev => {
-        if (ev.isComposing) return;
+        if (ev.isComposing) {
+            if (ev.key === 'Enter') ev.preventDefault();
+            return;
+        }
         if (ev.key === 'ArrowDown' && items.length) {
             ev.preventDefault();
             active = (active + 1) % items.length;
@@ -84,17 +87,6 @@ export function enhanceQuickConnect(input: HTMLInputElement) {
             ev.preventDefault();
             active = (active - 1 + items.length) % items.length;
             renderDrop();
-        } else if (ev.key === 'Enter') {
-            if (items.length && active >= 0) {
-                ev.preventDefault();
-                pick(items[active]);
-            } else if (input.value.trim()) {
-                const target = input.value.trim();
-                close();
-                input.value = '';
-                input.blur();
-                void quickConnect(target);
-            }
         } else if (ev.key === 'Escape') {
             if (drop.style.display !== 'none') {
                 ev.preventDefault();
@@ -106,7 +98,20 @@ export function enhanceQuickConnect(input: HTMLInputElement) {
         }
     });
     input.addEventListener('blur', () => setTimeout(close, 150));
-    document.addEventListener('mousedown', ev => {
-        if (!wrap.contains(ev.target as Node)) close();
+    input.form?.addEventListener('mousedown', ev => {
+        if ((ev.target as HTMLElement).tagName === 'BUTTON') ev.preventDefault();
+    });
+    input.form?.addEventListener('submit', ev => {
+        ev.preventDefault();
+        if (items.length && active >= 0) {
+            pick(items[active]);
+            return;
+        }
+        const target = input.value.trim();
+        if (!target) return;
+        close();
+        input.value = '';
+        input.blur();
+        void quickConnect(target);
     });
 }

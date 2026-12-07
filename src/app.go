@@ -332,17 +332,12 @@ type ThemeInfo struct {
 }
 
 var builtinThemeIDs = map[string]bool{
-	"black": true, "oled": true, "dark": true, "graphite": true,
-	"nord": true, "solarized-dark": true, "light": true,
+	"system": true, "black": true, "light": true,
 }
 
 var builtinThemeList = []ThemeInfo{
-	{ID: "black", Name: "Black", Builtin: true},
-	{ID: "oled", Name: "Pure Black", Builtin: true},
-	{ID: "dark", Name: "Dark", Builtin: true},
-	{ID: "graphite", Name: "Graphite", Builtin: true},
-	{ID: "nord", Name: "Nord", Builtin: true},
-	{ID: "solarized-dark", Name: "Solarized Dark", Builtin: true},
+	{ID: "system", Name: "System", Builtin: true},
+	{ID: "black", Name: "Dark", Builtin: true},
 	{ID: "light", Name: "Light", Builtin: true},
 }
 
