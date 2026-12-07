@@ -46,7 +46,7 @@ var agentTools = []llmTool{
 	newLLMTool("disconnect", "Close a session.", `{"type":"object","properties":{"session_id":{"type":"string"}},"required":["session_id"]}`),
 	newLLMTool("focus_session", "Bring a session's tab to the front.", `{"type":"object","properties":{"session_id":{"type":"string"}},"required":["session_id"]}`),
 	newLLMTool("set_theme", "Switch the UI theme. Builtin ids: black, oled, dark, graphite, nord, solarized-dark, light.", `{"type":"object","properties":{"theme_id":{"type":"string"}},"required":["theme_id"]}`),
-	newLLMTool("update_settings", "Update UI settings live: fontSize, fontFamily, lineHeight, cursorStyle, uiScale, sidebarVisible, agentVisible, agentSide, themeId, contextWindow.", `{"type":"object","properties":{"settings":{"type":"object","properties":{"fontSize":{"type":"integer"},"fontFamily":{"type":"string"},"lineHeight":{"type":"number"},"cursorStyle":{"type":"string"},"uiScale":{"type":"number"},"sidebarVisible":{"type":"boolean"},"agentVisible":{"type":"boolean"},"agentSide":{"type":"string","enum":["left","right"]},"themeId":{"type":"string"},"contextWindow":{"type":"integer"}}}},"required":["settings"]}`),
+	newLLMTool("update_settings", "Update UI settings live: fontSize, fontFamily, lineHeight, cursorStyle, uiScale, sidebarVisible, agentVisible, agentSide, themeId.", `{"type":"object","properties":{"settings":{"type":"object","properties":{"fontSize":{"type":"integer"},"fontFamily":{"type":"string"},"lineHeight":{"type":"number"},"cursorStyle":{"type":"string"},"uiScale":{"type":"number"},"sidebarVisible":{"type":"boolean"},"agentVisible":{"type":"boolean"},"agentSide":{"type":"string","enum":["left","right"]},"themeId":{"type":"string"}}}},"required":["settings"]}`),
 	newLLMTool("list_keys", "List discovered SSH keys (files in ~/.ssh and agent keys).", `{"type":"object","properties":{}}`),
 	newLLMTool("list_themes", "List available themes with id, name and builtin flag.", `{"type":"object","properties":{}}`),
 }
@@ -158,9 +158,12 @@ func (a *Agent) run(ctx context.Context, chatID string, cfg AISettings, messages
 	if maxSteps <= 0 {
 		maxSteps = 30
 	}
+	tools := agentToolsFor(cfg.ReadOnly)
+	contextWindow := 0
+	contextLookedUp := false
 	for step := 0; step < maxSteps; step++ {
 		a.app.emit("agent:thinking", chatID, true)
-		msg, usage, err := chatCompletion(ctx, cfg, full, agentTools)
+		msg, usage, err := chatCompletion(ctx, cfg, full, tools)
 		a.app.emit("agent:thinking", chatID, false)
 		if err != nil {
 			if ctx.Err() == nil {
@@ -171,6 +174,12 @@ func (a *Agent) run(ctx context.Context, chatID string, cfg AISettings, messages
 			return
 		}
 		if usage != nil {
+			if !contextLookedUp {
+				contextWindow = modelContextWindow(ctx, cfg)
+				contextLookedUp = true
+			}
+			usage.ContextWindow = contextWindow
+			usage.Model = cfg.Model
 			a.app.chats.addUsage(chatID, *usage)
 			if s, ok := a.app.chats.GetSummary(chatID); ok {
 				a.app.emit("agent:usage", chatID, s.Usage)
@@ -187,7 +196,7 @@ func (a *Agent) run(ctx context.Context, chatID string, cfg AISettings, messages
 			a.logEntry(chatID, ChatLogEntry{Kind: "assistant", Content: msg.Content})
 		}
 		for _, call := range msg.ToolCalls {
-			result := a.execTool(ctx, chatID, call)
+			result := a.execTool(ctx, chatID, call, cfg.ReadOnly)
 			full = append(full, chatMessage{
 				Role:       "tool",
 				ToolCallID: call.ID,
@@ -286,6 +295,31 @@ func (a *Agent) approveAll() {
 	}
 }
 
+func readOnlyTool(name string) bool {
+	switch name {
+	case "list_hosts", "list_sessions", "read_screen", "list_keys", "list_themes":
+		return true
+	}
+	return false
+}
+
+func agentToolsFor(readOnly bool) []llmTool {
+	if !readOnly {
+		return agentTools
+	}
+	out := make([]llmTool, 0, len(agentTools))
+	for _, t := range agentTools {
+		if readOnlyTool(t.Function.Name) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func (a *Agent) readOnlyBlocked(name string, readOnly bool) bool {
+	return (readOnly || a.app.store.GetSettings().AI.ReadOnly) && !readOnlyTool(name)
+}
+
 func needsApproval(name string) bool {
 	switch name {
 	case "run_command", "send_keys", "delete_host", "disconnect", "update_host":
@@ -312,13 +346,21 @@ func (a *Agent) waitApproval(ctx context.Context, callID string) (bool, error) {
 	}
 }
 
-func (a *Agent) execTool(ctx context.Context, chatID string, call llmToolCall) string {
+func (a *Agent) execTool(ctx context.Context, chatID string, call llmToolCall, readOnly bool) string {
 	name := call.Function.Name
 	raw := call.Function.Arguments
 	if strings.TrimSpace(raw) == "" {
 		raw = "{}"
 	}
 	toolEntry := ChatLogEntry{Kind: "tool", CallID: call.ID, Name: name, Args: raw, TS: time.Now().UnixMilli()}
+	if a.readOnlyBlocked(name, readOnly) {
+		msg := "error: tool " + name + " is not allowed in read-only mode"
+		logf("info", "read-only mode rejected tool %s", name)
+		toolEntry.Status = "rejected"
+		toolEntry.Result = msg
+		a.logTool(chatID, toolEntry)
+		return msg
+	}
 	if needsApproval(name) && a.app.store.GetSettings().AI.ApproveCommands {
 		toolEntry.Status = "pending_approval"
 		a.logTool(chatID, toolEntry)
@@ -335,6 +377,12 @@ func (a *Agent) execTool(ctx context.Context, chatID string, call llmToolCall) s
 	} else {
 		toolEntry.Status = "running"
 		a.logTool(chatID, toolEntry)
+	}
+	if a.readOnlyBlocked(name, readOnly) {
+		msg := "error: tool " + name + " is not allowed in read-only mode"
+		logf("info", "read-only mode rejected tool %s", name)
+		a.updateTool(chatID, call.ID, "rejected", msg)
+		return msg
 	}
 	result, err := a.dispatchTool(ctx, name, json.RawMessage(raw))
 	if err != nil {
@@ -586,5 +634,4 @@ type uiSettingsPatch struct {
 	AgentVisible   *bool    `json:"agentVisible"`
 	AgentSide      *string  `json:"agentSide"`
 	ThemeID        *string  `json:"themeId"`
-	ContextWindow  *int     `json:"contextWindow"`
 }

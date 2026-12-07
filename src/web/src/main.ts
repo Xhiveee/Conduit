@@ -13,6 +13,7 @@ import { renderAgent, focusAgentInput } from './agent-panel';
 import { toggleSettings } from './settings';
 import { icon } from './icons';
 import { toastError } from './toast';
+import { tr } from './i18n';
 import { initTooltips, installContextMenuGuard, escapeTop, layerDepth } from './ui';
 import { WindowMinimise, WindowToggleMaximise, Quit } from '../wailsjs/runtime/runtime';
 
@@ -21,6 +22,9 @@ function renderAll() {
     syncTerminals();
     renderSidebar();
     renderAgent();
+    const sidebarBtn = document.getElementById('btn-sidebar')!;
+    sidebarBtn.setAttribute('aria-pressed', String(settingsOrDefault().sidebarVisible));
+    sidebarBtn.setAttribute('aria-label', tr('Toggle sidebar'));
 }
 
 function setupTitlebar() {
@@ -34,6 +38,10 @@ function setupTitlebar() {
     document.getElementById('win-min')!.onclick = () => WindowMinimise();
     document.getElementById('win-max')!.onclick = () => WindowToggleMaximise();
     document.getElementById('win-close')!.onclick = () => Quit();
+
+    const sidebarBtn = document.getElementById('btn-sidebar')!;
+    sidebarBtn.appendChild(icon('panel-left', 16));
+    sidebarBtn.onclick = () => togglePanel('sidebarVisible');
 
     const tb = document.getElementById('titlebar')!;
     tb.addEventListener('dblclick', ev => {

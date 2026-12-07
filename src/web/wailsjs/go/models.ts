@@ -7,7 +7,7 @@ export namespace main {
 	    approveCommands: boolean;
 	    maxSteps: number;
 	    instructions: string;
-	    contextWindow: number;
+	    readOnly: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AISettings(source);
@@ -21,7 +21,7 @@ export namespace main {
 	        this.approveCommands = source["approveCommands"];
 	        this.maxSteps = source["maxSteps"];
 	        this.instructions = source["instructions"];
-	        this.contextWindow = source["contextWindow"];
+	        this.readOnly = source["readOnly"];
 	    }
 	}
 	export class AppInfo {
@@ -73,6 +73,8 @@ export namespace main {
 	    completionTokens: number;
 	    totalTokens: number;
 	    lastPromptTokens: number;
+	    contextWindow: number;
+	    model?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ChatUsage(source);
@@ -84,6 +86,8 @@ export namespace main {
 	        this.completionTokens = source["completionTokens"];
 	        this.totalTokens = source["totalTokens"];
 	        this.lastPromptTokens = source["lastPromptTokens"];
+        this.contextWindow = source["contextWindow"];
+        this.model = source["model"];
 	    }
 	}
 	export class ChatDetail {

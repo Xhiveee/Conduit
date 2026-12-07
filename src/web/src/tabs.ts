@@ -1,4 +1,5 @@
-import { state, activateTab, activeTab, closeTab, cycleTab, reconnectTab, retryTab, duplicateTab, moveTab, isTabClosing, type Tab } from './state';
+import { state, activateTab, activeTab, closeTab, cycleTab, reconnectTab, retryTab, duplicateTab, moveTab, isTabClosing, quickConnect, type Tab } from './state';
+import { promptDialog } from './ui/dialog';
 import { icon } from './icons';
 import { contextMenuAt, type MenuEntry } from './ui';
 import { tr, getLang } from './i18n';
@@ -187,10 +188,9 @@ function closeOthers(keepKey: string) {
 }
 
 export function focusQuickConnect() {
-    if (state.activeKey) activateTab('');
-    const qc = document.getElementById('quick-connect') as HTMLInputElement | null;
-    qc?.focus();
-    qc?.select();
+    void promptDialog({ title: tr('Quick connect'), label: tr('SSH address') }).then(r => {
+        if (r?.value.trim()) void quickConnect(r.value.trim());
+    });
 }
 
 export function handleTabShortcut(e: KeyboardEvent) {

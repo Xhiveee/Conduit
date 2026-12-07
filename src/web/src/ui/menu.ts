@@ -14,7 +14,7 @@ export type MenuEntry =
         onSelect?: () => void;
     };
 
-export function showMenuAt(items: MenuEntry[], x: number, y: number, minWidth = '9rem'): void {
+export function showMenuAt(items: MenuEntry[], x: number, y: number, minWidth = '9rem', above = false): void {
     const pop = document.createElement('div');
     pop.className = 'ui-menu no-drag';
     pop.setAttribute('role', 'menu');
@@ -143,12 +143,14 @@ export function showMenuAt(items: MenuEntry[], x: number, y: number, minWidth = 
         }
     };
 
+    pop.style.minWidth = minWidth;
+    if (above) pop.style.maxHeight = Math.max(0, y - 4) + 'px';
     document.body.appendChild(pop);
     const pw = pop.offsetWidth;
     const ph = pop.offsetHeight;
+    const top = above ? y - ph : y;
     pop.style.left = Math.max(4, Math.min(x, window.innerWidth - pw - 4)) + 'px';
-    pop.style.top = Math.max(4, Math.min(y, window.innerHeight - ph - 4)) + 'px';
-    pop.style.minWidth = minWidth;
+    pop.style.top = Math.max(4, Math.min(top, window.innerHeight - ph - 4)) + 'px';
 
     releaseLayer = pushLayer(close);
     document.addEventListener('mousedown', onDocDown, true);

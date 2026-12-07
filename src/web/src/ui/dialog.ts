@@ -100,9 +100,11 @@ export function confirmDialog(opts: {
     confirmLabel?: string;
     cancelLabel?: string;
     danger?: boolean;
+    compact?: boolean;
 }): Promise<boolean> {
     return new Promise(resolve => {
         const shell = dialogShell(opts.title);
+        if (opts.compact) shell.modal.classList.add('compact');
         const msg = document.createElement('div');
         msg.className = 'confirm-box';
         msg.textContent = opts.message;
@@ -115,7 +117,7 @@ export function confirmDialog(opts: {
             close();
             resolve(v);
         };
-        const close = openDialog(shell.modal);
+        const close = openDialog(shell.modal, { onClose: () => finish(false) });
         shell.modal.querySelector('.x')!.addEventListener('click', () => finish(false));
 
         const cancel = document.createElement('button');

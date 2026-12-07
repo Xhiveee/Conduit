@@ -39,7 +39,7 @@ type AISettings struct {
 	ApproveCommands bool   `json:"approveCommands"`
 	MaxSteps        int    `json:"maxSteps"`
 	Instructions    string `json:"instructions"`
-	ContextWindow   int    `json:"contextWindow"`
+	ReadOnly        bool   `json:"readOnly"`
 }
 
 type Settings struct {
@@ -114,7 +114,6 @@ func defaultSettings() Settings {
 			Model:           "gpt-4.1",
 			ApproveCommands: true,
 			MaxSteps:        30,
-			ContextWindow:   128000,
 		},
 	}
 }
@@ -287,9 +286,6 @@ func mergeSettings(def, cur Settings, m map[string]interface{}) Settings {
 	}
 	if !hasAI("instructions") {
 		a.Instructions = def.AI.Instructions
-	}
-	if !hasAI("contextWindow") || a.ContextWindow == 0 {
-		a.ContextWindow = def.AI.ContextWindow
 	}
 	out.AI = a
 	return out

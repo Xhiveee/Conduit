@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -61,6 +62,15 @@ type chatResponse struct {
 }
 
 var llmHTTP = &http.Client{Timeout: 180 * time.Second}
+
+var llmModelsHTTP = &http.Client{
+	Timeout: 3 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+const openAIGPT41ContextWindow = 1047576
 
 func newLLMTool(name, description, parameters string) llmTool {
 	t := llmTool{Type: "function"}
@@ -129,4 +139,69 @@ func chatCompletion(ctx context.Context, cfg AISettings, messages []chatMessage,
 		}
 	}
 	return &parsed.Choices[0].Message, usage, nil
+}
+
+func modelContextWindow(ctx context.Context, cfg AISettings) int {
+	if n := documentedContextWindow(cfg.BaseURL, cfg.Model); n > 0 {
+		return n
+	}
+	return providerContextWindow(ctx, cfg)
+}
+
+func providerContextWindow(ctx context.Context, cfg AISettings) int {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(cfg.BaseURL, "/")+"/models", nil)
+	if err != nil {
+		return 0
+	}
+	if cfg.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
+	}
+	resp, err := llmModelsHTTP.Do(req)
+	if err != nil {
+		return 0
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
+	if err != nil {
+		return 0
+	}
+	var parsed struct {
+		Data []struct {
+			ID            string `json:"id"`
+			ContextLength int    `json:"context_length"`
+			ContextWindow int    `json:"context_window"`
+			MaxModelLen   int    `json:"max_model_len"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return 0
+	}
+	for _, m := range parsed.Data {
+		if m.ID != cfg.Model {
+			continue
+		}
+		for _, n := range []int{m.ContextLength, m.ContextWindow, m.MaxModelLen} {
+			if n > 0 {
+				return n
+			}
+		}
+	}
+	return 0
+}
+
+func documentedContextWindow(baseURL, model string) int {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Hostname() != "api.openai.com" {
+		return 0
+	}
+	switch model {
+	case "gpt-4.1", "gpt-4.1-2025-04-14":
+		return openAIGPT41ContextWindow
+	}
+	return 0
 }

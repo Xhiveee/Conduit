@@ -14,10 +14,12 @@ import (
 )
 
 type ChatUsage struct {
-	PromptTokens     int `json:"promptTokens"`
-	CompletionTokens int `json:"completionTokens"`
-	TotalTokens      int `json:"totalTokens"`
-	LastPromptTokens int `json:"lastPromptTokens"`
+	PromptTokens     int    `json:"promptTokens"`
+	CompletionTokens int    `json:"completionTokens"`
+	TotalTokens      int    `json:"totalTokens"`
+	LastPromptTokens int    `json:"lastPromptTokens"`
+	ContextWindow    int    `json:"contextWindow"`
+	Model            string `json:"model,omitempty"`
 }
 
 type ChatLogEntry struct {
@@ -335,6 +337,8 @@ func (cs *ChatStore) addUsage(chatID string, u ChatUsage) {
 		c.Usage.CompletionTokens += u.CompletionTokens
 		c.Usage.TotalTokens += u.TotalTokens
 		c.Usage.LastPromptTokens = u.LastPromptTokens
+		c.Usage.ContextWindow = u.ContextWindow
+		c.Usage.Model = u.Model
 	}
 }
 

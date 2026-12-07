@@ -6,7 +6,7 @@ import { toastError, toastInfo } from './toast';
 import { tr, applyLanguage } from './i18n';
 import { uiSelect, uiSwitch, uiSlider, uiNumber } from './ui';
 import { openDialog } from './ui/dialog';
-import type { main } from '../wailsjs/go/models';
+import { main } from '../wailsjs/go/models';
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -336,22 +336,6 @@ function renderAgentSection(pane: HTMLElement) {
     stepsF.append(stepsL, stepsI);
     g.appendChild(stepsF);
 
-    const ctxI = uiNumber({
-        value: s.ai.contextWindow || 128000,
-        min: 1024,
-        max: 2000000,
-        step: 1024,
-        onChange: v => { ai().contextWindow = v; persistAI(); notify(); },
-    });
-    const ctxF = document.createElement('div');
-    ctxF.className = 'field';
-    const ctxL = document.createElement('label');
-    ctxL.textContent = tr('Context window');
-    ctxF.append(ctxL, ctxI);
-    g.appendChild(ctxF);
-
-    g.appendChild(row(tr('Full access'), tr('Run commands and change hosts without asking for approval'), toggle(fullAccessEnabled(), v => { void setFullAccess(v); })));
-
     const instI = document.createElement('textarea');
     instI.value = s.ai.instructions;
     instI.placeholder = tr('Extra instructions for the agent');
@@ -380,24 +364,37 @@ function setLanguage(value: string) {
     relocalizeSettings?.();
 }
 
-export function fullAccessEnabled(): boolean {
-    return !settingsOrDefault().ai.approveCommands;
+export type AgentMode = 'normal' | 'full' | 'read';
+
+export function agentMode(): AgentMode {
+    const ai = settingsOrDefault().ai;
+    return ai.readOnly ? 'read' : ai.approveCommands ? 'normal' : 'full';
 }
 
-export async function setFullAccess(enabled: boolean): Promise<void> {
+let modeSaving = false;
+
+export async function setAgentMode(mode: AgentMode): Promise<void> {
     const s = settingsOrDefault();
-    if (s.ai.approveCommands === !enabled) return;
-    s.ai.approveCommands = !enabled;
-    notify();
+    if (modeSaving || agentMode() === mode) return;
+    modeSaving = true;
+    const next = main.Settings.createFrom({ ...s, ai: { ...s.ai, approveCommands: mode !== 'full', readOnly: mode === 'read' } });
     try {
-        await App.SaveSettings(s);
-        toastInfo(enabled ? tr('Full access on — commands run without approval') : tr('Approvals on'));
-    } catch (err) {
-        s.ai.approveCommands = !s.ai.approveCommands;
+        await App.SaveSettings(next);
+        s.ai = next.ai;
         notify();
+        toastInfo(tr('Agent mode: {mode}', { mode: tr(MODE_LABEL[mode]) }));
+    } catch (err) {
         toastError(err);
+    } finally {
+        modeSaving = false;
     }
 }
+
+export const MODE_LABEL: Record<AgentMode, string> = {
+    normal: 'Normal',
+    full: 'Full access',
+    read: 'Read only',
+};
 
 const KEYBOARD_SHORTCUTS: [string, string][] = [
     ['Ctrl+Shift+B', 'Toggle sidebar'],

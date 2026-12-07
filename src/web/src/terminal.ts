@@ -5,12 +5,15 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import * as App from '../wailsjs/go/main/App';
-import { state, settingsOrDefault, themeSettings, applyTermOptions, retryTab, reconnectTab, onTabClosed, fitTab, activeTab, ensureTermFont, writeTermData, type Tab } from './state';
+import { state, settingsOrDefault, themeSettings, applyTermOptions, connectHost, retryTab, reconnectTab, onTabClosed, fitTab, activeTab, ensureTermFont, writeTermData, type Tab } from './state';
 import { currentXtermTheme } from './themes';
 import { icon } from './icons';
 import { tr, getLang } from './i18n';
 import { toastError } from './toast';
-import { enhanceQuickConnect } from './quick-connect';
+import { filterHosts } from './quick-connect';
+import { openHostEditor } from './host-editor';
+import { hostAddress, hostMenuItems } from './sidebar';
+import { contextMenuAt, showMenuAt } from './ui';
 
 onTabClosed(tab => {
     tab.term?.dispose();
@@ -338,35 +341,130 @@ function renderError(tab: Tab) {
     frame.appendChild(box);
 }
 
+let homeQuery = '';
+let homeSig = '';
+let homeSearch: HTMLInputElement | null = null;
+let homeGrid: HTMLElement | null = null;
+
 function renderEmpty() {
     const el = emptyRoot();
     const lang = getLang();
-    if (el.dataset.lang === lang) return;
-    el.dataset.lang = lang;
-    const form = document.createElement('form');
-    form.className = 'empty-start';
-    const mark = icon('terminal', 22);
-    mark.classList.add('empty-mark');
-    const title = document.createElement('h1');
-    title.textContent = tr('SSH connection');
-    const label = document.createElement('label');
-    label.htmlFor = 'quick-connect';
-    label.textContent = tr('SSH address or saved host');
-    const input = document.createElement('input');
-    input.id = 'quick-connect';
-    input.type = 'text';
-    input.autocomplete = 'off';
-    input.spellcheck = false;
-    const syntax = document.createElement('div');
-    syntax.className = 'empty-syntax';
-    syntax.id = 'quick-connect-syntax';
-    syntax.textContent = 'user@host:port';
-    input.setAttribute('aria-describedby', syntax.id);
-    const action = document.createElement('button');
-    action.type = 'submit';
-    action.className = 'btn primary';
-    action.textContent = tr('Connect');
-    form.append(mark, title, label, syntax, input, action);
-    el.replaceChildren(form);
-    enhanceQuickConnect(input);
+    if (el.dataset.lang !== lang || !homeSearch) {
+        el.dataset.lang = lang;
+        const wrap = document.createElement('div');
+        wrap.className = 'home';
+        const head = document.createElement('div');
+        head.className = 'home-head';
+        const title = document.createElement('h1');
+        title.textContent = tr('Hosts');
+        const search = document.createElement('input');
+        search.type = 'search';
+        search.className = 'home-search';
+        search.autocomplete = 'off';
+        search.spellcheck = false;
+        search.placeholder = tr('Search hosts');
+        search.setAttribute('aria-label', tr('Search hosts'));
+        search.value = homeQuery;
+        search.addEventListener('input', () => { homeQuery = search.value; renderHomeGrid(); });
+        const newBtn = document.createElement('button');
+        newBtn.type = 'button';
+        newBtn.className = 'btn primary';
+        newBtn.append(icon('plus', 14), document.createTextNode(tr('New host')));
+        newBtn.onclick = () => openHostEditor(null);
+        head.append(title, search, newBtn);
+        homeGrid = document.createElement('div');
+        homeGrid.className = 'home-hosts';
+        wrap.append(head, homeGrid);
+        el.replaceChildren(wrap);
+        homeSearch = search;
+        homeSig = '';
+    }
+    renderHomeGrid();
+}
+
+function renderHomeGrid() {
+    if (!homeGrid) return;
+    const hosts = filterHosts(state.hosts, homeQuery);
+    const filtering = homeQuery.trim() !== '';
+    const connected = new Set(state.tabs.filter(t => t.connected && t.hostId).map(t => t.hostId));
+    const sig = JSON.stringify([
+        hosts.map(h => [h.id, h.name, h.user, h.address, h.port, h.group, h.color]),
+        [...connected].sort(),
+        filtering,
+        getLang(),
+    ]);
+    if (sig === homeSig) return;
+    homeSig = sig;
+    homeGrid.replaceChildren();
+    if (hosts.length === 0 && filtering) {
+        homeNote(tr('No hosts match your search.'));
+        return;
+    }
+    if (state.hosts.length === 0) homeNote(tr('No hosts yet. Add one or import your ssh config.'));
+    const groups = new Map<string, typeof hosts>();
+    for (const h of hosts) {
+        const g = h.group || '';
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g)!.push(h);
+    }
+    if (!filtering && !groups.has('')) groups.set('', []);
+    const sorted = [...groups.entries()].sort(([a], [b]) => {
+        if (a === '') return 1;
+        if (b === '') return -1;
+        return a.localeCompare(b);
+    });
+    for (const [group, items] of sorted) {
+        const section = document.createElement('section');
+        section.className = 'home-section';
+        const head = document.createElement('h2');
+        head.className = 'home-section-head';
+        head.textContent = group === '' ? tr('Ungrouped') : group;
+        const cards = document.createElement('div');
+        cards.className = 'home-cards';
+        for (const h of items) cards.appendChild(homeCard(h, connected.has(h.id)));
+        section.append(head, cards);
+        homeGrid.appendChild(section);
+    }
+}
+
+function homeNote(text: string) {
+    const note = document.createElement('div');
+    note.className = 'sb-empty';
+    note.textContent = text;
+    homeGrid!.appendChild(note);
+}
+
+function homeCard(h: (typeof state.hosts)[number], live: boolean): HTMLElement {
+    const item = document.createElement('div');
+    item.className = 'home-item';
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'home-card' + (live ? ' live' : '');
+    const dot = document.createElement('span');
+    dot.className = 'home-dot';
+    if (h.color) dot.style.background = h.color;
+    const text = document.createElement('span');
+    text.className = 'home-card-text';
+    const name = document.createElement('span');
+    name.className = 'home-card-name';
+    name.textContent = h.name || h.user + '@' + h.address;
+    const addr = document.createElement('span');
+    addr.className = 'home-card-addr';
+    addr.textContent = hostAddress(h);
+    text.append(name, addr);
+    card.append(dot, text);
+    card.onclick = () => { void connectHost(h); };
+    card.oncontextmenu = ev => { ev.preventDefault(); contextMenuAt(hostMenuItems(h), ev); };
+    const menu = document.createElement('button');
+    menu.type = 'button';
+    menu.className = 'home-card-menu';
+    menu.setAttribute('aria-label', tr('More'));
+    menu.dataset.tip = tr('More');
+    menu.appendChild(icon('ellipsis', 14));
+    menu.onclick = () => {
+        const r = menu.getBoundingClientRect();
+        showMenuAt(hostMenuItems(h), r.left, r.bottom + 4);
+    };
+    item.append(card, menu);
+    return item;
 }

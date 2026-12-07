@@ -23,7 +23,7 @@ import {
 import { icon } from './icons';
 import { toastError } from './toast';
 import type { main } from '../wailsjs/go/models';
-import { toggleSettings, fullAccessEnabled, setFullAccess } from './settings';
+import { agentMode, setAgentMode, MODE_LABEL, type AgentMode } from './settings';
 import { contextMenuAt, showMenuAt, confirmDialog, promptDialog, uiSwitch, type MenuEntry } from './ui';
 import { tr, count, dateLocale, getLang } from './i18n';
 
@@ -118,9 +118,7 @@ let listEl: HTMLElement | null = null;
 let pillEl: HTMLButtonElement | null = null;
 let usageEl: HTMLElement | null = null;
 let sendBtn: HTMLButtonElement | null = null;
-let chatBtn: HTMLButtonElement | null = null;
 let accessBtn: HTMLButtonElement | null = null;
-let accessBadge: HTMLElement | null = null;
 const msgEls = new Map<number, { el: HTMLElement; sig: string }>();
 let pinned = true;
 let newCount = 0;
@@ -226,7 +224,7 @@ function buildChrome(el: HTMLElement) {
     inputEl = ta;
     ta.addEventListener('input', () => {
         ta.style.height = 'auto';
-        ta.style.height = Math.min(ta.scrollHeight, 168) + 'px';
+        ta.style.height = ta.scrollHeight + 'px';
     });
     ta.addEventListener('keydown', ev => {
         if (ev.isComposing) return;
@@ -251,48 +249,31 @@ function buildChrome(el: HTMLElement) {
     toolbar.className = 'ag-toolbar';
     const tools = document.createElement('div');
     tools.className = 'ag-tools';
-    const newBtn = document.createElement('button');
-    newBtn.className = 'ag-btn';
-    newBtn.type = 'button';
-    newBtn.dataset.tip = tr('New chat');
-    newBtn.appendChild(icon('plus', 15));
-    newBtn.onclick = () => { void createChat(); };
-    chatBtn = document.createElement('button');
-    chatBtn.className = 'ag-btn';
-    chatBtn.type = 'button';
-    chatBtn.dataset.tip = tr('Chats');
-    chatBtn.appendChild(icon('messages-square', 15));
-    chatBtn.onclick = () => { state.chatListOpen = !state.chatListOpen; notify(); };
+    accessBtn = document.createElement('button');
+    accessBtn.className = 'ag-btn ag-mode';
+    accessBtn.type = 'button';
+    accessBtn.setAttribute('aria-haspopup', 'menu');
+    accessBtn.onclick = ev => showModeMenu(ev.currentTarget as HTMLElement);
     chipEl = document.createElement('button');
     chipEl.className = 'ag-chip';
     chipEl.type = 'button';
-    accessBtn = document.createElement('button');
-    accessBtn.className = 'ag-btn';
-    accessBtn.type = 'button';
-    accessBtn.onclick = () => { void toggleFullAccess(); };
-    accessBadge = document.createElement('span');
-    accessBadge.className = 'ag-full-access';
-    accessBadge.textContent = tr('full access');
-    accessBadge.hidden = true;
-    const gearBtn = document.createElement('button');
-    gearBtn.className = 'ag-btn';
-    gearBtn.type = 'button';
-    gearBtn.dataset.tip = tr('Agent settings');
-    gearBtn.appendChild(icon('settings', 15));
-    gearBtn.onclick = () => toggleSettings('agent');
-    tools.append(newBtn, chatBtn, chipEl, accessBtn, accessBadge, gearBtn);
+    chipEl.setAttribute('aria-haspopup', 'menu');
+    tools.append(accessBtn, chipEl);
+    usageEl = document.createElement('div');
+    usageEl.className = 'ag-usage';
+    usageEl.tabIndex = 0;
     sendBtn = document.createElement('button');
     sendBtn.className = 'ag-send';
     sendBtn.type = 'button';
-    toolbar.append(tools, sendBtn);
+    const submit = document.createElement('div');
+    submit.className = 'ag-submit';
+    submit.append(usageEl, sendBtn);
+    toolbar.append(tools, submit);
     row.append(ta, toolbar);
     targetEl = document.createElement('div');
     targetEl.className = 'ag-session-target';
     row.prepend(targetEl);
-    for (const button of [newBtn, chatBtn, gearBtn, moreBtn]) button.setAttribute('aria-label', button.dataset.tip ?? '');
-    usageEl = document.createElement('div');
-    usageEl.className = 'ag-usage';
-    inputWrap.append(row, usageEl);
+    inputWrap.append(row);
     el.appendChild(inputWrap);
 }
 
@@ -300,49 +281,42 @@ function updateChrome() {
     const chat = activeChat();
     const sum = state.activeChatId ? chatSummary(state.activeChatId) : undefined;
     if (titleEl) titleEl.textContent = sum?.title || tr('Chat');
-    if (moreBtn) moreBtn.disabled = !state.activeChatId;
+    if (moreBtn) moreBtn.setAttribute('aria-label', tr('Chat actions'));
     const host = sum?.hostId ? state.hosts.find(x => x.id === sum.hostId) : undefined;
+    const hostLabel = host ? host.name || host.user + '@' + host.address : tr('Choose server');
     if (chipEl) {
         chipEl.innerHTML = '';
-        chipEl.disabled = !state.activeChatId;
         chipEl.classList.toggle('attached', !!host);
-        chipEl.appendChild(icon(host ? 'server' : 'plug', 12));
-        const label = host ? host.name || host.user + '@' + host.address : tr('Attach to server');
-        if (host) {
-            const sp = document.createElement('span');
-            sp.textContent = label;
-            chipEl.appendChild(sp);
-        }
-        chipEl.dataset.tip = label;
-        chipEl.setAttribute('aria-label', label);
-        chipEl.onclick = ev => {
-            const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-            attachMenu({ clientX: r.left, clientY: r.top - 4 }, sum?.hostId ?? '');
-        };
+        chipEl.appendChild(icon('server', 14));
+        const label = document.createElement('span');
+        label.className = 'ag-chip-label';
+        label.textContent = hostLabel;
+        chipEl.appendChild(label);
+        chipEl.dataset.tip = hostLabel;
+        chipEl.setAttribute('aria-label', hostLabel);
+        chipEl.onclick = ev => showServerMenu(ev.currentTarget as HTMLElement, sum?.hostId ?? '');
     }
-    if (chatBtn) {
-        chatBtn.classList.toggle('active', state.chatListOpen);
-        chatBtn.setAttribute('aria-pressed', String(state.chatListOpen));
+    const mode = agentMode();
+    if (accessBtn) {
+        accessBtn.innerHTML = '';
+        accessBtn.appendChild(icon(MODE_ICON[mode], 15));
+        const modeLabel = tr(MODE_LABEL[mode]);
+        const label = document.createElement('span');
+        label.className = 'ag-mode-label';
+        label.textContent = modeLabel;
+        accessBtn.appendChild(label);
+        accessBtn.classList.toggle('danger', mode === 'full');
+        accessBtn.setAttribute('aria-pressed', String(mode === 'full'));
+        accessBtn.dataset.tip = tr('Agent mode') + ': ' + modeLabel;
+        accessBtn.setAttribute('aria-label', accessBtn.dataset.tip);
     }
     const targetId = state.activeChatId ? chatTargetSession(state.activeChatId) : agentTargetFallback();
     const target = targetId ? state.tabs.find(t => t.sessionId === targetId) : undefined;
     if (targetEl) {
-        targetEl.hidden = !target;
+        targetEl.hidden = !target || target.title === hostLabel;
         targetEl.textContent = target ? tr('Terminal: {name}', { name: target.title }) : '';
         targetEl.title = targetEl.textContent;
     }
-    const full = fullAccessEnabled();
-    if (accessBtn) {
-        accessBtn.innerHTML = '';
-        accessBtn.appendChild(icon(full ? 'shield-off' : 'shield-check', 15));
-        accessBtn.classList.toggle('danger', full);
-        accessBtn.setAttribute('aria-pressed', String(full));
-        accessBtn.dataset.tip = full
-            ? tr('Full access on — commands run without approval')
-            : tr('Full access — run commands without approval');
-        accessBtn.setAttribute('aria-label', accessBtn.dataset.tip);
-    }
-    if (accessBadge) accessBadge.hidden = !full;
 
     if (sendBtn) {
         sendBtn.innerHTML = '';
@@ -516,35 +490,50 @@ async function createChat(hostId = '') {
     }
 }
 
-async function toggleFullAccess() {
-    if (fullAccessEnabled()) {
-        await setFullAccess(false);
+const MODE_ICON: Record<AgentMode, string> = { normal: 'shield-check', full: 'shield-off', read: 'eye' };
+
+function chooseMode(mode: AgentMode) {
+    if (mode !== 'full') {
+        void setAgentMode(mode);
         return;
     }
-    const ok = await confirmDialog({
+    void confirmDialog({
         title: tr('Enable full access'),
         message: tr('The agent will run commands and change hosts without asking for approval. Continue?'),
         confirmLabel: tr('Enable'),
         danger: true,
-    });
-    if (ok) await setFullAccess(true);
+    }).then(ok => { if (ok) void setAgentMode('full'); });
 }
 
-function chatMenu(ev: MouseEvent) {
-    const sum = state.activeChatId ? chatSummary(state.activeChatId) : undefined;
-    if (!sum) return;
-    const items: MenuEntry[] = [
-        { label: tr('Rename'), icon: 'pencil', onSelect: () => startRename() },
-        { label: tr('Attach to server'), icon: 'server', onSelect: () => attachMenuAt(sum.hostId) },
-        { label: tr('Move to group'), icon: 'folder', onSelect: () => moveGroupMenu(sum.id) },
-        { sep: true },
-        sum.archived
-            ? { label: tr('Unarchive'), icon: 'archive-restore', onSelect: () => void App.ArchiveChat(sum.id, false).catch(toastError) }
-            : { label: tr('Archive'), icon: 'archive', onSelect: () => void App.ArchiveChat(sum.id, true).catch(toastError) },
-        { sep: true },
-        { label: tr('Delete'), icon: 'trash-2', danger: true, onSelect: () => void deleteChat(sum.id) },
-    ];
-    contextMenuAt(items, ev);
+function showModeMenu(anchor: HTMLElement) {
+    const items: MenuEntry[] = (['normal', 'full', 'read'] as AgentMode[]).map(mode => ({
+        label: tr(MODE_LABEL[mode]),
+        icon: MODE_ICON[mode],
+        onSelect: () => chooseMode(mode),
+    }));
+    const r = anchor.getBoundingClientRect();
+    showMenuAt(items, r.left, r.top - 4, '9rem', true);
+}
+
+function showServerMenu(anchor: HTMLElement, currentHostId: string) {
+    const chatId = state.activeChatId;
+    const items: MenuEntry[] = state.hosts.map(h => ({
+        label: h.name || h.user + '@' + h.address,
+        icon: 'server',
+        onSelect: () => {
+            if (chatId) void App.AttachChat(chatId, h.id).catch(toastError);
+            else void createChat(h.id);
+        },
+    }));
+    if (items.length === 0) items.push({ label: tr('No saved hosts'), icon: 'server', disabled: true, onSelect: () => {} });
+    if (chatId && currentHostId) {
+        items.push(
+            { sep: true },
+            { label: tr('Detach'), icon: 'unlink', onSelect: () => void App.AttachChat(chatId, '').catch(toastError) },
+        );
+    }
+    const r = anchor.getBoundingClientRect();
+    showMenuAt(items, r.left, r.top - 4, '9rem', true);
 }
 
 async function deleteChat(id: string) {
@@ -588,31 +577,26 @@ async function newGroup(chatId: string) {
     }
 }
 
-function attachMenuAt(currentHostId: string) {
-    const r = root().getBoundingClientRect();
-    attachMenu({ clientX: r.right - 220, clientY: r.top + 70 }, currentHostId);
-}
-
-function attachMenu(ev: { clientX: number; clientY: number }, currentHostId: string) {
-    const items: MenuEntry[] = state.hosts.map(h => ({
-        label: h.name || h.user + '@' + h.address,
-        icon: 'server',
-        onSelect: () => {
-            const id = state.activeChatId;
-            if (id) void App.AttachChat(id, h.id).catch(toastError);
-        },
-    }));
-    if (items.length) items.push({ sep: true });
-    items.push({
-        label: tr('Detach'),
-        icon: 'unlink',
-        disabled: !currentHostId,
-        onSelect: () => {
-            const id = state.activeChatId;
-            if (id) void App.AttachChat(id, '').catch(toastError);
-        },
-    });
-    showMenuAt(items, ev.clientX, ev.clientY);
+function chatMenu(ev: MouseEvent) {
+    const sum = state.activeChatId ? chatSummary(state.activeChatId) : undefined;
+    const items: MenuEntry[] = [
+        { label: tr('Chats'), icon: 'messages-square', onSelect: () => { state.chatListOpen = !state.chatListOpen; notify(); } },
+        { label: tr('New chat'), icon: 'plus', onSelect: () => { void createChat(); } },
+    ];
+    if (sum) {
+        items.push(
+            { sep: true },
+            { label: tr('Rename'), icon: 'pencil', onSelect: () => startRename() },
+            { label: tr('Move to group'), icon: 'folder', onSelect: () => moveGroupMenu(sum.id) },
+            { sep: true },
+            sum.archived
+                ? { label: tr('Unarchive'), icon: 'archive-restore', onSelect: () => void App.ArchiveChat(sum.id, false).catch(toastError) }
+                : { label: tr('Archive'), icon: 'archive', onSelect: () => void App.ArchiveChat(sum.id, true).catch(toastError) },
+            { sep: true },
+            { label: tr('Delete'), icon: 'trash-2', danger: true, onSelect: () => void deleteChat(sum.id) },
+        );
+    }
+    contextMenuAt(items, ev);
 }
 
 function startRename() {
@@ -649,13 +633,14 @@ function syncUsage(chat: ChatView | null) {
     if (!usageEl) return;
     usageEl.innerHTML = '';
     const u = chat?.usage;
-    const win = settingsOrDefault().ai?.contextWindow || 128000;
-    if (!u || (u.totalTokens === 0 && u.lastPromptTokens === 0)) {
-        usageEl.classList.add('empty');
-        return;
-    }
-    usageEl.classList.remove('empty');
-    const pct = win > 0 ? Math.min(100, (u.lastPromptTokens / win) * 100) : 0;
+    const used = u?.lastPromptTokens ?? 0;
+    const fmt = (n: number) => new Intl.NumberFormat().format(n);
+    const max = u && (!u.model || u.model === settingsOrDefault().ai.model) ? u.contextWindow : 0;
+    const pct = max > 0 ? Math.min(100, (used / max) * 100) : 0;
+    let tip: string;
+    if (!u || (u.totalTokens === 0 && used === 0)) tip = tr('Context usage appears after the first response');
+    else if (max > 0) tip = tr('Used {used} / {max} tokens', { used: fmt(used), max: fmt(max) });
+    else tip = tr('Used {used} tokens; model limit unavailable', { used: fmt(used) });
     const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     ring.setAttribute('viewBox', '0 0 20 20');
     ring.setAttribute('class', 'usage-ring' + (pct > 90 ? ' crit' : pct > 75 ? ' warn' : ''));
@@ -663,26 +648,11 @@ function syncUsage(chat: ChatView | null) {
     ring.innerHTML =
         '<circle class="ur-bg" cx="10" cy="10" r="8"/>' +
         `<circle class="ur-fg" cx="10" cy="10" r="8" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - pct / 100)}"/>`;
-    const nums = document.createElement('span');
-    nums.className = 'usage-nums';
-    nums.textContent = fmtNum(u.lastPromptTokens) + ' / ' + fmtNum(win);
-    const spent = document.createElement('span');
-    spent.className = 'usage-spent';
-    spent.textContent = tr('Spent {tokens}', { tokens: fmtNum(u.totalTokens) });
-    const detail = tr('In {in} · Out {out} · Last request {last}', {
-        in: fmtNum(u.promptTokens),
-        out: fmtNum(u.completionTokens),
-        last: fmtNum(u.lastPromptTokens),
-    });
-    usageEl.dataset.tip = detail;
-    usageEl.append(ring, nums, spent);
+    usageEl.append(ring);
+    usageEl.dataset.tip = tip;
+    usageEl.setAttribute('aria-label', tip);
 }
 
-function fmtNum(n: number): string {
-    if (n < 1000) return String(n);
-    if (n < 1e6) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
-    return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
-}
 
 const AI_CONSENT_KEY = 'conduit.aiConsent';
 

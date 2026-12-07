@@ -254,11 +254,11 @@ function keyRow(k: (typeof state.keys)[number]): HTMLElement {
     return row;
 }
 
-function hostAddress(h: (typeof state.hosts)[number]): string {
+export function hostAddress(h: (typeof state.hosts)[number]): string {
     return h.user + '@' + h.address + (h.port && h.port !== 22 ? ':' + h.port : '');
 }
 
-function hostMenuItems(h: (typeof state.hosts)[number]): MenuEntry[] {
+export function hostMenuItems(h: (typeof state.hosts)[number]): MenuEntry[] {
     return [
         { label: tr('Edit'), icon: 'pencil', onSelect: () => openHostEditor(h) },
         { label: tr('Open chat'), icon: 'message-square', onSelect: () => { void openChatForHost(h.id); } },
@@ -359,9 +359,10 @@ async function duplicateHost(h: (typeof state.hosts)[number]) {
 async function deleteHost(h: (typeof state.hosts)[number]) {
     const ok = await confirmDialog({
         title: tr('Delete host'),
-        message: tr('Delete host "{name}"?', { name: h.name || h.address }),
+        message: h.name || h.address,
         confirmLabel: tr('Delete'),
         danger: true,
+        compact: true,
     });
     if (!ok) return;
     try {

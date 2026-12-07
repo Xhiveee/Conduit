@@ -29,7 +29,6 @@ export const ruShell: Record<string, string> = {
     More: 'Ещё',
     '{name} copy': '{name} (копия)',
     'Delete host': 'Удалить хост',
-    'Delete host "{name}"?': 'Удалить хост «{name}»?',
     'No new hosts found in ~/.ssh/config': 'В ~/.ssh/config не найдено новых хостов',
     'Agent typing': 'Агент печатает',
     'New quick connect': 'Новое быстрое подключение',

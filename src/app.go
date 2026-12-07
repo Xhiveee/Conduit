@@ -156,7 +156,7 @@ func (a *App) SaveSettings(st Settings) error {
 		logf("error", "settings save failed: %v", err)
 		return err
 	}
-	if a.agent != nil && !st.AI.ApproveCommands {
+	if a.agent != nil && !st.AI.ApproveCommands && !st.AI.ReadOnly {
 		a.agent.approveAll()
 	}
 	a.emit("settings:changed", st)
@@ -313,9 +313,6 @@ func (a *App) applyUISettingsPatch(p uiSettingsPatch) (Settings, error) {
 	}
 	if p.ThemeID != nil {
 		st.ThemeID = *p.ThemeID
-	}
-	if p.ContextWindow != nil {
-		st.AI.ContextWindow = *p.ContextWindow
 	}
 	if err := a.store.SaveSettings(st); err != nil {
 		logf("error", "ui settings save failed: %v", err)
